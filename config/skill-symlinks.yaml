@@ -51,6 +51,8 @@ skills:
   note: 疑难 bug 与性能回归的系统诊断循环
 - name: distill
   note: 从会话中蒸馏可沉淀的经验
+- name: doc-diff-html
+  note: 仿 Word 审阅样式的单文件 HTML 文档 diff 与侧边栏批注（仅手动调用）
 - name: domain-modeling
   source: mattpocock-skills
   note: 构建领域模型并维护 CONTEXT.md 与 ADR
