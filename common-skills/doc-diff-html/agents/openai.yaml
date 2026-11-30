@@ -1,0 +1,7 @@
+interface:
+  display_name: "Doc Diff HTML"
+  short_description: "将文档修改方案渲染为仿 Word 审阅样式的单文件 HTML（完整正文修订 + 固定右侧批注栏）"
+  default_prompt: "Use $doc-diff-html to render this document revision as a Word-style single-file HTML with sidebar comments."
+
+policy:
+  allow_implicit_invocation: false

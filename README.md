@@ -51,6 +51,11 @@ common-skills/
 │   └── agents/
 ├── distill/
 │   └── SKILL.md
+├── doc-diff-html/              # Word-style single-file HTML document diff with sidebar comments ($doc-diff-html)
+│   ├── SKILL.md
+│   ├── agents/
+│   ├── assets/
+│   └── scripts/
 ├── large-task-planning/
 │   ├── SKILL.md
 │   ├── agents/
@@ -162,6 +167,7 @@ omits that directory from `PATH`, invoke it with
 | [article-workflow](common-skills/article-workflow/) | A phased article optimization workflow with 13 skills — from brief generation through final publication. See [workflow README](common-skills/article-workflow/README.md) for phase order and usage. |
 | [codebase-tidy](common-skills/codebase-tidy/) | Tidies a project after a burst of (often agent-driven) feature work: inventories drift against the architecture intent, locks regressions with boundary-level tests, refactors in small smoke-verified steps, and turns lessons into enforceable repository rules in a separate PR. Explicit invocation only. |
 | [distill](common-skills/distill/) | Reviews one session or a bounded periodic cross-session window for evidence-backed harness and project-knowledge improvements, explicitly auditing repository Skills and AGENTS.md instructions for design and usability problems. |
+| [doc-diff-html](common-skills/doc-diff-html/) | Renders document or text revision proposals as a Word-style single-file HTML sheet (full original text with inline/block red-green diff, fixed right comment sidebar, markup/final/original modes, and one-click Markdown copy). Explicit invocation only. |
 | [large-task-planning](common-skills/large-task-planning/) | Compiles a large engineering goal into reader-friendly SPEC/STATUS views and a JSON execution plan; also supplies its contract and CLI to active orchestration flows. |
 | [large-task-orchestrator](common-skills/large-task-orchestrator/) | 用带 pid 锁的后台确定性 driver 经 BB（`bb-model-routing`）派发 Worker / Validator，并仅在异常时派 Judge 执行计划；按计划隔离状态，支持并行。仅显式调用。 |
 | [readiness-report](common-skills/readiness-report/) | Read-only Agent-Readiness audit with a local JSON report; also supplies evaluation contracts to an active `readiness-fix` flow. |
