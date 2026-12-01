@@ -69,9 +69,10 @@ Splitting work to a new steward is done by this steward, writing the hand-off wh
    them to inherit: omitted values fall back to the project default. If the provider does not support reasoning
    depth, omit that parameter; if a value cannot be found or the original configuration is unavailable, state the
    gap and alternatives rather than silently switching configuration. This is the inheritance rule for creating a
-   peer steward; worker child threads still go through `$bb-model-routing`.
-   Always pass `--permission-mode full` (full access) explicitly for a new steward; `auto` mode is forbidden, and
-   the mode is neither inherited nor omitted.
+   peer steward; worker child threads still go through `$bb-model-routing` (which defaults to `full`).
+   Always pass `--permission-mode full` (full access) explicitly whenever calling `bb thread spawn` directly
+   (including for a new steward); `auto` mode is forbidden, and the mode is neither inherited nor omitted
+   (omitting falls back to the project's remembered mode).
    The first message starts with `/bb-steward new goal "<goal>"` and states: the user's exact words on this matter
    with dates, existing child threads with their status and output locations, background material paths, resources
    shared with this steward and how to coordinate (e.g. whom to ask for a test-environment window), off-limits scope,

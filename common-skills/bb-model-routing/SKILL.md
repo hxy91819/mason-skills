@@ -83,7 +83,7 @@ All providers, models, reasoning levels, Fast service tier, and default routes c
 
 Each dispatch is already an independent BB session; load balancing does not split session context. Do not go out of your way to avoid prefix caching; but do not assume cache is shared across different providers or models either.
 
-Permissions are resolved from user configuration; when native Codex has no permission specified, prefer Approve for me (`auto`); override order is in [Configuration and dispatch](references/dispatch.md). When configuration is missing or validation fails, state the gap; do not silently switch models or escalate permissions.
+Permissions default to Full Access (`full`) when unspecified, overridable by user configuration or `--permission-mode`; override order is in [Configuration and dispatch](references/dispatch.md). When configuration is missing or validation fails, state the gap; do not silently switch models or escalate permissions.
 
 The script prefixes the dispatch title by difficulty and account: colour represents difficulty (green = simple / yellow = medium / red = complex), shape represents account (circle = main account / square = L account / heart = B account / book = M account); pass `--title` when you need a short title, otherwise it is truncated from the task text.
 

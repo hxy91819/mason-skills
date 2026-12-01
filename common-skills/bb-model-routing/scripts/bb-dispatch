@@ -1815,8 +1815,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             if selected.get("available") is not True:
                 raise DispatchError(f"provider {provider} is unavailable in the validation environment.")
             modes = selected.get("capabilities", {}).get("permissionModes", [])
-            codex = selected.get("pluginId") == "provider-codex" or provider == "codex" or provider.startswith("codex-")
-            default_permission = "auto" if codex and "auto" in modes else "accept-edits"
+            default_permission = "full"
             permission = args.permission_mode or agent.get("permission_mode", override.get("permission_mode", config.get("permission_mode", default_permission)))
             if permission not in ("accept-edits", "auto", "full"):
                 raise DispatchError("permission_mode must be accept-edits, auto or full.")
@@ -2032,7 +2031,7 @@ def parser():
     p.add_argument("--reasoning", help="override the reasoning level; still validated against the model catalog")
     p.add_argument("--project", help="project ID; defaults to the environment's project in ID mode and the current project in path mode")
     p.add_argument("--environment", help="existing environment ID or local workspace directory; defaults to the current BB environment")
-    p.add_argument("--permission-mode", choices=["accept-edits", "auto", "full"], help="permission override; defaults to the user config, else auto for Codex providers that support it and accept-edits otherwise")
+    p.add_argument("--permission-mode", choices=["accept-edits", "auto", "full"], help="permission override; defaults to the user config, else full")
     p.add_argument("--title", help="optional title text; a colored shape prefix (circle/square/heart/book) is added by difficulty and account; taken from the task text when omitted")
     p.add_argument("--parent-notifications", choices=PARENT_NOTIFICATION_MODES,
                    help="which child turn results wake the parent: auto every turn; stuck only on failure, when stuck or awaiting "

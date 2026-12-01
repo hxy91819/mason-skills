@@ -1,6 +1,6 @@
 version: 2
-# Optional: override permissions globally; when omitted, Codex supporting auto defaults to auto, others default to accept-edits.
-# permission_mode: accept-edits
+# Optional: override permissions globally (accept-edits, auto, full); defaults to full when omitted.
+# permission_mode: full
 # Hand-edit this switch to control whether dispatch passes --service-tier fast; defaults to false when omitted.
 # The script has no command-line override. When the model does not support fast it still dispatches, just without that parameter.
 fast: false
@@ -29,8 +29,8 @@ defaults:
 agents:
   primary:
     provider: <provider-id>
-    # Optional: override this account's permission; auto is recommended for Codex, other accounts keep their own permissions.
-    # permission_mode: auto
+    # Optional: override this account's permission (accept-edits, auto, full); inherits top-level or defaults to full when omitted.
+    # permission_mode: full
     # Optional: hand-edit this switch to control individually whether this account passes --service-tier fast; inherits top-level fast when omitted.
     # fast: true
     # Optional: title prefix icon shape, supports circle (default), square, heart; when omitted it is mapped automatically from the alias.

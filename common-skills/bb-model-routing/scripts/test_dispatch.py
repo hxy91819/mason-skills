@@ -359,21 +359,24 @@ environments:
             m.dispatch(self.args(), self.fake)
         self.assertFalse(any(c[:2] == ('provider', 'models') for c in self.calls))
 
-    def test_codex_permission_defaults_and_explicit_overrides(self):
-        for explicit, agent_permission, global_permission, expected in [
-            (None, None, None, 'auto'),
-            (None, None, 'full', 'full'),
-            (None, 'auto', 'full', 'auto'),
-            ('accept-edits', 'auto', 'full', 'accept-edits'),
+    def test_permission_defaults_and_explicit_overrides(self):
+        for plugin_id, explicit, agent_permission, global_permission, expected in [
+            ('provider-codex', None, None, None, 'full'),
+            ('provider-claude-code', None, None, None, 'full'),
+            ('provider-claude-code', None, None, 'auto', 'auto'),
+            ('provider-codex', None, 'auto', 'full', 'auto'),
+            ('provider-codex', 'accept-edits', 'auto', 'full', 'accept-edits'),
         ]:
-            with self.subTest(explicit=explicit, agent=agent_permission, global_permission=global_permission):
+            with self.subTest(plugin_id=plugin_id, explicit=explicit, agent=agent_permission,
+                              global_permission=global_permission):
                 cfg = m.yaml.safe_load(self.config.read_text())
                 cfg.pop('permission_mode', None)
+                cfg['agents']['primary'].pop('permission_mode', None)
                 if global_permission:
                     cfg['permission_mode'] = global_permission
                 if agent_permission:
                     cfg['agents']['primary']['permission_mode'] = agent_permission
-                self.providers[0]['pluginId'] = 'provider-codex'
+                self.providers[0]['pluginId'] = plugin_id
                 self.providers[0]['capabilities']['permissionModes'] = ['accept-edits', 'auto', 'full']
                 extra = ['--permission-mode', explicit] if explicit else []
                 self.config.write_text(m.yaml.safe_dump(cfg))
@@ -381,13 +384,20 @@ environments:
                 self.assertEqual(result['selection']['permission_mode'], expected)
                 self.assertEqual(result['argv'][result['argv'].index('--permission-mode') + 1], expected)
 
-    def test_permission_mismatch_does_not_escalate(self):
+    def test_permission_mismatch_does_not_escalate_or_downgrade(self):
         self.providers[0]['capabilities']['permissionModes'] = ['full']
         with self.assertRaises(m.DispatchError):
             m.dispatch(self.args(), self.fake)
         self.assertFalse(any(c[:2] == ('thread', 'spawn') for c in self.calls))
         result = m.dispatch(self.args('--permission-mode', 'full', '--dry-run'), self.fake)
         self.assertEqual(result['selection']['permission_mode'], 'full')
+        # Omitting permission_mode defaults to full and refuses to downgrade on an accept-edits-only provider.
+        cfg = m.yaml.safe_load(self.config.read_text())
+        cfg.pop('permission_mode', None)
+        self.config.write_text(m.yaml.safe_dump(cfg))
+        self.providers[0]['capabilities']['permissionModes'] = ['accept-edits', 'auto']
+        with self.assertRaises(m.DispatchError):
+            m.dispatch(self.args('--dry-run'), self.fake)
 
     def enable_fast_catalog(self, model_tiers=None):
         for provider in self.providers:

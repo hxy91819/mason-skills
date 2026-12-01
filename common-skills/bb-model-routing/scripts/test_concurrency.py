@@ -23,7 +23,7 @@ def dispatch_worker(config, ledger, state, start, results, difficulty="simple"):
         if argv[:2] == ('environment', 'show'):
             return {'id': 'env', 'projectId': 'proj'}
         if argv[:2] == ('provider', 'list'):
-            return [{'id': 'amp', 'available': True, 'capabilities': {'permissionModes': ['accept-edits']}}]
+            return [{'id': 'amp', 'available': True, 'capabilities': {'permissionModes': ['accept-edits', 'full']}}]
         if argv[:2] == ('provider', 'models'):
             return [{'id': 'model'}, {'id': 'simple-model'}]
         if argv[:2] == ('thread', 'show'):
