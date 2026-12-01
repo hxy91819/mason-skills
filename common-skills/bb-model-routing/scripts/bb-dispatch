@@ -104,6 +104,8 @@ LEDGER_LOCK_WAIT_SECONDS = 5
 QUOTA_WINDOW_REASON = "quota window"
 LEGACY_COOLDOWN_REASONS = {"额度窗口": QUOTA_WINDOW_REASON}
 MAX_LIVE_ENTRIES = 200
+# Per-unit-weight score penalty per active dispatched thread when balancing concurrent load.
+ACTIVE_LOAD_PENALTY = 2.0
 # When the review log exceeds the cap, the older half is dropped; summaries read only 7 days, and normal use keeps weeks.
 EVENTS_MAX_BYTES = 4 * 1024 * 1024
 UNKNOWN_MAX_CHARS = 120
@@ -570,7 +572,7 @@ def awaiting_outcome(entry):
     return outcome == "spawned" or (int(entry.get("retries") or 0) > 0 and outcome not in FAILED_OUTCOMES)
 
 
-def reconcile_outcomes(ledger, call, now):
+def reconcile_outcomes(ledger, call, now, threads_cache=None):
     """Mark recent ledger entries still awaiting an outcome whose threads have finished as completed.
 
     Errors are not recorded as failures here: --on-failure first retries in the original session, and only
@@ -588,6 +590,8 @@ def reconcile_outcomes(ledger, call, now):
         threads = call("thread", "list")
         if not isinstance(threads, list):
             raise DispatchError("bb thread list returned an unknown format")
+        if threads_cache is not None:
+            threads_cache["rows"] = threads
         updates = []
         for thread in threads:
             entry = pending.get(thread.get("id")) if isinstance(thread, dict) else None
@@ -598,6 +602,8 @@ def reconcile_outcomes(ledger, call, now):
             at = min(now, int(updated) // 1000) if isinstance(updated, (int, float)) else now
             updates.append({"id": entry["id"], "outcome": "completed", "outcome_ts": at})
     except Exception as exc:
+        if threads_cache is not None:
+            threads_cache["failed"] = True
         print(f"warning: cannot read thread status, completions not recorded this time (continuing): {exc}", file=sys.stderr)
         return []
     for update in updates:
@@ -1100,6 +1106,122 @@ def followups_command(args, call=bb, now=None):
             "by_agent": by_agent, "rows": rows}
 
 
+def load_balance_tie_key(mode, route, task, alias, weight):
+    """Deterministic tie-breaker from route + task + alias so cold-start and --dry-run remain reproducible."""
+    key = f"{route}\0{task}".encode()
+    digest = hashlib.sha256(key + b"\0" + alias.encode()).digest()
+    if mode == "load-balance":
+        return (int.from_bytes(digest) + 1) / (2 ** 256 + 1)
+    uniform = (int.from_bytes(digest) + 1) / (2 ** 256 + 1)
+    return math.log(uniform) / weight
+
+
+def active_provider_counts(ledger, call, slots=None, threads_cache=None):
+    """Count currently occupied worker threads per provider without counting top-level human/steward chats."""
+    rows = None
+    if slots is not None:
+        try:
+            slots.refresh()
+            rows = list(slots.threads.values())
+        except Exception as exc:
+            print(f"warning: cannot read concurrency threads for load balancing (continuing): {exc}", file=sys.stderr)
+            return {}
+    elif threads_cache is not None and threads_cache.get("rows") is not None:
+        rows = threads_cache["rows"]
+    elif threads_cache is None or not threads_cache.get("failed"):
+        try:
+            fetched = call("thread", "list")
+            if not isinstance(fetched, list):
+                raise DispatchError("bb thread list returned an unknown format")
+            rows = fetched
+            if threads_cache is not None:
+                threads_cache["rows"] = fetched
+        except Exception as exc:
+            if threads_cache is not None:
+                threads_cache["failed"] = True
+            print(f"warning: cannot read thread status for load balancing (continuing): {exc}", file=sys.stderr)
+            return {}
+    if not rows and slots is None:
+        return {}
+    dispatched_ids = {
+        entry["id"] for entry in (ledger.get("entries") or [])
+        if isinstance(entry, dict) and entry.get("id")
+    }
+    counts = {}
+    counted_ids = set()
+    for thread in rows or []:
+        if not isinstance(thread, dict):
+            continue
+        tid = thread.get("id")
+        if ConcurrencySlots.occupied(thread) and (thread.get("parentThreadId") or tid in dispatched_ids):
+            pid = thread.get("providerId")
+            if pid:
+                counts[pid] = counts.get(pid, 0) + 1
+            if tid:
+                counted_ids.add(tid)
+    if slots is not None:
+        for res in slots.reservations:
+            tid = res.get("thread")
+            if tid and tid in counted_ids:
+                continue
+            pid = res.get("provider")
+            if pid:
+                counts[pid] = counts.get(pid, 0) + 1
+    return counts
+
+
+def order_load_balance_candidates(chain, weights, mode, route, task, swrr_bucket, active_counts, route_target):
+    """Rank candidates by normalized SWRR deficit minus active-load penalty, with deterministic hash tie-break."""
+    if mode not in ("load-balance", "weighted-load-balance") or len(chain) <= 1:
+        return list(chain)
+    bucket = swrr_bucket if isinstance(swrr_bucket, dict) else {}
+
+    def score(alias):
+        weight = float(weights[alias])
+        cw = bucket.get(alias, 0.0)
+        if isinstance(cw, bool) or not isinstance(cw, (int, float)) or not math.isfinite(cw):
+            cw = 0.0
+        target = route_target(alias)
+        active = active_counts.get(target[0], 0) if target is not None else 0
+        effective = round((float(cw) + weight) / weight - ACTIVE_LOAD_PENALTY * (active / weight), 9)
+        return (effective, load_balance_tie_key(mode, route, task, alias, weight))
+
+    return sorted(chain, key=score, reverse=True)
+
+
+def advance_swrr(ledger, route, weights, full_chain, chosen, skipped_aliases):
+    """Advance smooth weighted round-robin counters atomically in the ledger after a successful spawn."""
+    eligible = [alias for alias, w in weights.items() if float(w) > 0 and alias not in skipped_aliases]
+    if chosen in weights and float(weights[chosen]) > 0 and chosen not in eligible:
+        eligible.append(chosen)
+    swrr_root = ledger.get("swrr")
+    if not isinstance(swrr_root, dict):
+        swrr_root = {}
+        ledger["swrr"] = swrr_root
+    raw_bucket = swrr_root.get(route)
+    if not isinstance(raw_bucket, dict):
+        raw_bucket = {}
+    keep_aliases = set(full_chain) | set(weights)
+    bucket = {}
+    for alias in keep_aliases:
+        val = raw_bucket.get(alias, 0.0)
+        if not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(val):
+            bucket[alias] = float(val)
+        else:
+            bucket[alias] = 0.0
+    if len(eligible) >= 2:
+        total_w = sum(float(weights[alias]) for alias in eligible)
+        for alias in eligible:
+            bucket[alias] += float(weights[alias])
+        bucket[chosen] -= total_w
+        cap = total_w
+        for alias in bucket:
+            clamped = max(-cap, min(cap, bucket[alias]))
+            rounded = round(clamped, 6)
+            bucket[alias] = 0.0 if abs(rounded) < 1e-9 else rounded
+    swrr_root[route] = bucket
+
+
 def candidate_chain(args, defaults, route):
     value = defaults.get(route)
     if isinstance(value, str):
@@ -1141,21 +1263,11 @@ def candidate_chain(args, defaults, route):
         raise DispatchError(f"defaults.{route} candidate aliases must not repeat.")
     weights = weights or {alias: 1 for alias in chain}
     if mode in ("load-balance", "weighted-load-balance"):
-        # Deterministic rendezvous ordering spreads independent tasks without mutable state.
-        # Exponential races extend it to weighted selection while preserving a stable fallback order.
-        key = f"{route}\0{args.task}".encode()
-        if mode == "load-balance":
-            chain = sorted(
-                chain,
-                key=lambda alias: hashlib.sha256(key + b"\0" + alias.encode()).digest(),
-                reverse=True,
-            )
-        else:
-            def weighted_score(alias):
-                digest = hashlib.sha256(key + b"\0" + alias.encode()).digest()
-                uniform = (int.from_bytes(digest) + 1) / (2 ** 256 + 1)
-                return -math.log(uniform) / weights[alias]
-            chain = sorted(chain, key=weighted_score)
+        chain = sorted(
+            chain,
+            key=lambda alias: load_balance_tie_key(mode, route, args.task, alias, float(weights[alias])),
+            reverse=True,
+        )
     full_chain = list(chain)
     if args.fallback_from is not None:
         start = string(args.fallback_from, "--fallback-from")
@@ -1764,8 +1876,22 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
 
     lpath = ledger_path_from(args)
     ledger = load_ledger(lpath, strict=False)
-    reconciled = reconcile_outcomes(ledger, call, now)
+    threads_cache = {"rows": None, "failed": False}
+    reconciled = reconcile_outcomes(ledger, call, now, threads_cache=threads_cache)
     health = health_cooldowns(ledger, now)
+
+    if routing_mode in ("load-balance", "weighted-load-balance") and len(chain) > 1:
+        active_counts = active_provider_counts(ledger, call, slots=slots, threads_cache=threads_cache)
+        swrr_bucket = (ledger.get("swrr") or {}).get(route)
+        if args.fallback_from is not None:
+            chain = [chain[0], *order_load_balance_candidates(
+                chain[1:], candidate_weights, routing_mode, route, args.task, swrr_bucket, active_counts, route_target
+            )]
+        else:
+            chain = order_load_balance_candidates(
+                chain, candidate_weights, routing_mode, route, args.task, swrr_bucket, active_counts, route_target
+            )
+            full_chain = list(chain)
 
     def cooldown_for(alias):
         target = route_target(alias)
@@ -1940,6 +2066,9 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             for key in [k for k, cd in table.items() if not isinstance(cd, dict) or int(cd.get("until") or 0) <= now]:
                 del table[key]
             if entry is not None:
+                if routing_mode in ("load-balance", "weighted-load-balance") and advisor is None:
+                    skipped_aliases = {item["agent"] for item in attempts}
+                    advance_swrr(fresh, route, candidate_weights, full_chain, alias, skipped_aliases)
                 append_ledger_entry(fresh, entry, now=now)
                 # The review log outlives the live window and must link dispatch chains and grading reasons, so it carries the same minimal facts.
                 extra = {k: entry[k] for k in ("purpose", "parent_thread", "reasoning", "task_chars", "unknown", "escalated_from", "overlay", "advisor")

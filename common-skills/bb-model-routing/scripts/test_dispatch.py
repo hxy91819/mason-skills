@@ -689,6 +689,73 @@ environments:
         self.assertGreater(ratio, 1.5)
         self.assertLess(ratio, 2.6)
 
+    def test_swrr_balances_live_dispatches_strictly_by_weight_and_ignores_dry_run(self):
+        from collections import Counter
+        config = m.yaml.safe_load(self.config.read_text())
+        config['agents']['third'] = {'provider': 'remote-provider', 'routes': {'simple': {'model': 'remote-model'}}}
+        config['agents']['fourth'] = {'provider': 'primary', 'routes': {'simple': {'model': 'medium-model'}}}
+        config['defaults']['simple'] = {
+            'mode': 'weighted-load-balance',
+            'candidates': {'primary': 2, 'specialist': 2, 'third': 2, 'fourth': 1},
+        }
+        self.config.write_text(m.yaml.safe_dump(config))
+        # Dry-run never mutates SWRR counters.
+        preview_a = m.dispatch(self.args('--task', 'repeated task', '--dry-run'), self.fake, now=1000)['selection']['agent']
+        preview_b = m.dispatch(self.args('--task', 'repeated task', '--dry-run'), self.fake, now=1000)['selection']['agent']
+        self.assertEqual(preview_a, preview_b)
+        self.assertFalse(self.ledger.exists())
+
+        picks = []
+        for idx in range(14):
+            res = m.dispatch(self.args('--task', 'repeated task'), self.fake, now=1000 + idx)
+            picks.append(res['selection']['agent'])
+        self.assertEqual(Counter(picks[:7]), {'primary': 2, 'specialist': 2, 'third': 2, 'fourth': 1})
+        self.assertEqual(Counter(picks[7:14]), {'primary': 2, 'specialist': 2, 'third': 2, 'fourth': 1})
+        # Low-weight candidate never runs twice in a row inside a cycle.
+        for a, b in zip(picks, picks[1:]):
+            self.assertFalse(a == b == 'fourth', picks)
+
+    def test_load_balance_alternates_live_dispatches_even_with_identical_task(self):
+        self.load_balance_config()
+        picks = [m.dispatch(self.args('--task', 'same task'), self.fake, now=1000 + i)['selection']['agent']
+                 for i in range(6)]
+        self.assertEqual(picks.count('primary'), 3)
+        self.assertEqual(picks.count('specialist'), 3)
+        for a, b in zip(picks, picks[1:]):
+            self.assertNotEqual(a, b, picks)
+
+    def test_active_worker_load_steers_to_idle_candidate_and_ignores_top_level_chats(self):
+        self.chain_config({'mode': 'weighted-load-balance', 'candidates': {'primary': 2, 'specialist': 2}})
+        # Top-level non-dispatched threads (no parentThreadId, not in ledger) must not suppress a worker candidate.
+        self.threads = [
+            {'id': 'user_chat_1', 'providerId': 'primary', 'status': 'active', 'queuedWork': 'none', 'hasPendingInteraction': False},
+            {'id': 'user_chat_2', 'providerId': 'primary', 'status': 'active', 'queuedWork': 'none', 'hasPendingInteraction': False},
+            {'id': 'user_chat_3', 'providerId': 'primary', 'status': 'active', 'queuedWork': 'none', 'hasPendingInteraction': False},
+        ]
+        # Dispatched worker threads (with parentThreadId) DO steer new dispatches away from the busy provider.
+        self.threads.extend([
+            {'id': 'worker_1', 'parentThreadId': 'parent', 'providerId': 'specialist', 'status': 'active', 'queuedWork': 'none', 'hasPendingInteraction': False},
+            {'id': 'worker_2', 'parentThreadId': 'parent', 'providerId': 'specialist', 'status': 'active', 'queuedWork': 'none', 'hasPendingInteraction': False},
+        ])
+        for idx in range(3):
+            picked = m.dispatch(self.args('--task', f'concurrent {idx}', '--dry-run'), self.fake, now=1000)['selection']['agent']
+            self.assertEqual(picked, 'primary')
+
+    def test_cooldown_recovery_does_not_cause_thundering_herd(self):
+        self.chain_config({'mode': 'weighted-load-balance', 'candidates': {'primary': 2, 'specialist': 2}})
+        ledger = m.empty_ledger()
+        ledger['cooldowns']['primary|fast-model'] = {
+            'provider': 'primary', 'model': 'fast-model', 'reason': 'spawn-failed', 'since': 900, 'until': 1500,
+        }
+        m.save_ledger(self.ledger, ledger)
+        for idx in range(5):
+            picked = m.dispatch(self.args('--task', f'while cooled {idx}'), self.fake, now=1000 + idx)['selection']['agent']
+            self.assertEqual(picked, 'specialist')
+        after = [m.dispatch(self.args('--task', f'recovered {idx}'), self.fake, now=1600 + idx)['selection']['agent']
+                 for idx in range(4)]
+        self.assertEqual(after.count('primary'), 2)
+        self.assertEqual(after.count('specialist'), 2)
+
     def test_zero_weight_candidate_is_excluded_from_selection_and_fallback(self):
         for disabled in ('primary', 'specialist'):
             active = 'specialist' if disabled == 'primary' else 'primary'

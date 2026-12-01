@@ -40,7 +40,7 @@ defaults:
     candidates: [primary, backup]
 ```
 
-`load-balance` uses a stable hash of the route entry and full task text to order equal-weight candidates for each task. To spread by quota ratio, use a weight mapping:
+`load-balance` spreads equal-weight candidates across independent tasks. To spread by quota ratio, use a weight mapping:
 
 ```yaml
 defaults:
@@ -52,7 +52,7 @@ defaults:
       paused-quota: 0  # restore a positive weight once quota recovers
 ```
 
-`weighted-load-balance` accepts non-negative finite numbers; `0` pauses that candidate: sampling, fallback, and `--fallback-from` never use it, and its provider or model is not validated. Each tier needs at least one positive-weight candidate; all `0` is an explicit error. Long-run selection probability is proportional to positive weight; weights express only relative proportion, not a concurrency cap. Neither load mode maintains counters; different tasks spread out, and the same task keeps a stable selection and fallback order. All modes continue to same-tier candidates when the first choice fails validation. Each `agents.<alias>` writes `provider` once, and writes `model` and optional `reasoning` in `routes.<difficulty>` (or `routes.advisor` for the advisor route) or `routes.default`; candidates lacking both are skipped, and switching candidates does not change difficulty. The same provider can thus pick different models by difficulty without creating aliases for model combinations. Explicit reasoning must still pass model catalog validation; when omitted or set to null the provider default is used.
+`weighted-load-balance` accepts non-negative finite numbers; `0` pauses that candidate: sampling, fallback, and `--fallback-from` never use it, and its provider or model is not validated. Each tier needs at least one positive-weight candidate; all `0` is an explicit error. Both `load-balance` and `weighted-load-balance` use Smooth Weighted Round-Robin (SWRR) persisted per route in the local ledger (`ledger.json` under `swrr`), adjusted by live active worker thread counts per provider (non-worker top-level threads are ignored), with deterministic task-hash tie-breaking. Real dispatches advance the SWRR counters atomically for non-skipped candidates (preventing thundering-herd catch-up when a cooled candidate recovers), while `--dry-run` previews read-only without advancing counters. Weights express relative dispatch proportion and active load bias, not a hard concurrency cap (use `max_concurrency` for hard caps). All modes continue to same-tier candidates when the first choice fails validation. Each `agents.<alias>` writes `provider` once, and writes `model` and optional `reasoning` in `routes.<difficulty>` (or `routes.advisor` for the advisor route) or `routes.default`; candidates lacking both are skipped, and switching candidates does not change difficulty. The same provider can thus pick different models by difficulty without creating aliases for model combinations. Explicit reasoning must still pass model catalog validation; when omitted or set to null the provider default is used.
 
 Each dispatch creates an independent BB session; load balancing does not split or migrate the context of one session. Whether a provider's prefix cache hits across independent sessions depends on the provider, account, and model; when candidates land on different providers or models, do not assume they share cache.
 
