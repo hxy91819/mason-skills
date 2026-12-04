@@ -74,6 +74,12 @@ Each call validates that the provider exists and is available, permissions are c
 
 Verification: `python3 -m unittest discover -s scripts -p 'test_*.py'` (run from the skill directory).
 
+## Goal initialization
+
+For providers that advertise the `goal` composer action, such as Codex and its named home bindings, the initial prompt asks the agent to call `create_goal` before executing the task. The objective summarizes the acceptance criteria, and the prompt retains the full task. `selection.goal_requested` reports the instruction in the prompt. Check the thread's Goal state to confirm creation.
+
+`--no-report-protocol` sends only the task for callers that need the original role prompt. Redispatch recovers the original task and applies the newly selected provider's Goal capability.
+
 ## Provider concurrency limits
 
 Configure `max_concurrency: 1` in `agents.<alias>` (positive integer; omitted means unlimited). By default it limits all models of that provider; `concurrency_models` can specify the model IDs that share the slots. Below, only amp's medium and complex together run at most 1, while grok46 used by simple is unlimited:

@@ -122,6 +122,11 @@ DRIVER_PAYLOAD_ANCHORS = (
 REPORT_PROTOCOL_ANCHOR = "\n\n## How to report (appended by bb-dispatch)\n"
 # Threads spawned by earlier versions carry the Chinese anchor; copied tasks must still strip it.
 LEGACY_REPORT_PROTOCOL_ANCHORS = ("\n\n## 回报方式（bb-dispatch 附加）\n",)
+GOAL_PROMPT_PREFIX = (
+    "If this thread has no Goal, start by calling `create_goal` with a concise objective "
+    "that captures the task and its acceptance criteria below. Then carry out the full task "
+    "and mark the Goal complete only once its acceptance criteria are met.\n\n"
+)
 REPORT_PROTOCOL = (
     "When your turn ends, BB automatically delivers your final reply to the parent thread; every message you send it "
     "mid-turn with `bb thread tell` wakes or interrupts it. "
@@ -1335,8 +1340,8 @@ def restore_redispatch(args, call, source_id, thread):
         raise DispatchError(f"the log of thread {source_id!r} has no recoverable first-turn dispatch task text.")
 
     original = "".join(part["text"] for part in parts)
-    # A thread dispatched with --no-report-protocol has no reporting section; keep it that way.
-    if thread.get("parentThreadId") and strip_report_protocol(original) == original:
+    # Older dispatches only recorded the opt-out implicitly in the prompt of a linked child.
+    if entry.get("no_report_protocol") or (thread.get("parentThreadId") and strip_report_protocol(original) == original):
         args.no_report_protocol = True
     args.task = original
     args.difficulty = difficulty
@@ -1794,9 +1799,8 @@ def dispatch(args, call=bb, now=None):
 
 def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay):
     now = int(time.time() if now is None else now)
-    # A task copied from a child's first message drops its report protocol first, so redispatch keeps the same
-    # candidate order and title.
-    args.task = string(strip_report_protocol(args.task), "task")
+    # Recover the task text before routing so a copied or redispatched prompt keeps the same ordering and title.
+    args.task = string(strip_report_protocol(args.task.removeprefix(GOAL_PROMPT_PREFIX)), "task")
     args.requested_difficulty = args.difficulty
     unknown = (getattr(args, "unknown", None) or "").strip()
 
@@ -1994,8 +1998,14 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     if notifications not in PARENT_NOTIFICATION_MODES:
         raise DispatchError(f"parent_notifications must be one of {'/'.join(PARENT_NOTIFICATION_MODES)}, got {notifications!r}")
     protocol = REPORT_PROTOCOL if notifications == "auto" else QUIET_REPORT_PROTOCOL
-    report = parent.get("id") and not getattr(args, "no_report_protocol", False)
+    raw_prompt = getattr(args, "no_report_protocol", False)
+    report = parent.get("id") and not raw_prompt
     task = args.task + REPORT_PROTOCOL_ANCHOR + protocol if report else args.task
+    goal_requested = not raw_prompt and any(
+        action.get("kind") == "goal" for action in (selected.get("composerActions") or [])
+    )
+    if goal_requested:
+        task = GOAL_PROMPT_PREFIX + task
     command = ["thread", "spawn", "--project", project, "--environment", environment,
                "--provider", provider, "--model", model,
                "--permission-mode", permission, "--prompt", task]
@@ -2011,7 +2021,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     plan = dict(project=project, environment=environment, validation_environment=validation_environment,
                 agent=alias, provider=provider,
                 model=model, reasoning=reasoning, permission_mode=permission,
-                service_tier=service_tier,
+                service_tier=service_tier, goal_requested=goal_requested,
                 purpose=args.purpose, difficulty=args.difficulty, requested_difficulty=args.requested_difficulty, title=title,
                 routing_mode=routing_mode, candidate_weights=candidate_weights,
                 candidates=chain, fallbacks=fallbacks, attempts=attempts,
@@ -2133,6 +2143,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             entry["overlay"] = True
         if advisor is not None:
             entry["advisor"] = advisor
+        if raw_prompt:
+            entry["no_report_protocol"] = True
     merged = persist(entry=entry)
     if entry is not None and merged is not None:
         summary = summarize_ledger(merged, now=now)
@@ -2169,7 +2181,7 @@ def parser():
                         "approval, with everything else told explicitly by the child; off never wakes it automatically. "
                         "Defaults to the top-level parent_notifications config, else auto")
     p.add_argument("--no-report-protocol", action="store_true",
-                   help="do not append the reporting section for the linked parent, e.g. when simulating a user so the child sees only the role prompt; parent notifications still apply")
+                   help="send the task alone without Goal or reporting instructions, e.g. for role simulations; parent notifications still apply")
     p.add_argument("--dry-run", action="store_true", help="validate read-only and print the launch arguments without creating a thread; with --on-failure only report the action, scheduling no retry and writing no ledger")
     modes = p.add_mutually_exclusive_group()
     modes.add_argument("--redispatch", metavar="THREAD_ID", help="redispatch a cooled failed thread with its original difficulty and first-turn task text; excludes the original candidate when alternatives exist; accepts --fallback-from")

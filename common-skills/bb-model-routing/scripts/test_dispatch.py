@@ -176,11 +176,27 @@ environments:
     def test_dry_run_never_spawns_and_preserves_task(self):
         result = m.dispatch(self.args('--dry-run'), self.fake)
         self.assertEqual(result['selection']['agent'], 'primary')
+        self.assertFalse(result['selection']['goal_requested'])
         prompt = result['argv'][result['argv'].index('--prompt') + 1]
         self.assertTrue(prompt.startswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR))
         self.assertIn('--parent-thread', result['argv'])
         self.assertIn('parent', result['argv'])
         self.assertFalse(any(c[:2] == ('thread', 'spawn') for c in self.calls))
+
+    def test_goal_capable_dispatch_requests_creation_in_the_initial_prompt(self):
+        self.providers[0]['composerActions'] = [{'kind': 'goal'}]
+        preview = m.dispatch(self.args('--dry-run'), self.fake)
+        result = m.dispatch(self.args(), self.fake)
+        spawn = next(call for call in self.calls if call[:2] == ('thread', 'spawn'))
+        prompt = spawn[spawn.index('--prompt') + 1]
+        self.assertEqual(prompt, preview['argv'][preview['argv'].index('--prompt') + 1])
+        self.assertIn('`create_goal`', prompt)
+        self.assertTrue(prompt.endswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
+        self.assertTrue(result['selection']['goal_requested'])
+
+        raw = m.dispatch(self.args('--no-report-protocol', '--dry-run'), self.fake)
+        self.assertFalse(raw['selection']['goal_requested'])
+        self.assertEqual(raw['argv'][raw['argv'].index('--prompt') + 1], self.args().task)
 
     def test_successful_dispatch_returns_top_level_thread_id(self):
         def receipt(*args):
@@ -1065,6 +1081,7 @@ environments:
 
     def test_redispatch_recovers_first_task_and_requested_difficulty_after_quota_cooldown(self):
         self.project_floor('medium')
+        self.providers[0]['composerActions'] = [{'kind': 'goal'}]
         config = m.yaml.safe_load(self.config.read_text())
         config['defaults']['medium'] = ['primary', 'specialist']
         self.config.write_text(m.yaml.safe_dump(config))
@@ -1074,6 +1091,7 @@ environments:
         tid = original['result']['thread']['id']
         spawn = next(call for call in self.calls if call[:2] == ('thread', 'spawn'))
         prompt = spawn[spawn.index('--prompt') + 1]
+        self.assertIn('`create_goal`', prompt)
         self.requests[tid] = [
             {'type': 'thread/created', 'data': {}},
             {'type': 'client/turn/requested', 'data': {'source': 'spawn', 'input': [
@@ -1821,6 +1839,7 @@ environments:
 
     def test_no_report_protocol_keeps_parent_link_and_survives_redispatch(self):
         task = 'You are the user\'s assistant. Greet them and wait.'
+        self.providers[0]['composerActions'] = [{'kind': 'goal'}]
         result = m.dispatch(self.args('--no-report-protocol'), self.fake, now=1000)
         spawn = next(call for call in self.calls if call[:2] == ('thread', 'spawn'))
         self.assertEqual(spawn[spawn.index('--parent-thread') + 1], 'parent')
@@ -1832,12 +1851,14 @@ environments:
             if args[:2] == ('thread', 'show'):
                 reply['thread']['parentThreadId'] = 'parent'
             return reply
-        again = m.dispatch(self.redispatch_args(tid, '--dry-run'), with_parent, now=1100)
+        again = m.dispatch(self.redispatch_args(tid, '--dry-run'), self.fake, now=1100)
         self.assertEqual(again['argv'][again['argv'].index('--prompt') + 1], self.args().task)
         # Without the flag the protocol is appended, and redispatch keeps it.
         linked = m.dispatch(self.worker_task(task), self.fake, now=1000)['result']['thread']['id']
         again = m.dispatch(self.redispatch_args(linked, '--dry-run'), with_parent, now=1100)
-        self.assertEqual(again['argv'][again['argv'].index('--prompt') + 1], task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+        prompt = again['argv'][again['argv'].index('--prompt') + 1]
+        self.assertEqual(prompt.count('`create_goal`'), 1)
+        self.assertTrue(prompt.endswith(task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
 
     def worker_task(self, task):
         return m.parser().parse_args(['--config', str(self.config), '--ledger', str(self.ledger),
