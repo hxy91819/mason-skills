@@ -134,6 +134,8 @@ skills:
   note: 用原生 subagent 隔离测试 skill 行为
 - name: spec-leak-review
   note: 界面/文本中的 spec leak 审查
+- name: steward-catchup
+  note: 管家给久未查看的用户补课：重点、注意事项、待批方案
 - name: story-direction-review
   note: Story 完成后的方向独立检查
 - name: submit-pr-mr

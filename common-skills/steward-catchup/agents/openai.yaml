@@ -1,0 +1,6 @@
+interface:
+  display_name: "Steward Catchup"
+  short_description: "管家给久未查看的用户补课：重点进展、需要注意、待批方案"
+  default_prompt: "使用 $steward-catchup 总结我上次查看以来这条管家线的重点、需要注意的事和待我批准的方案。"
+policy:
+  allow_implicit_invocation: false
