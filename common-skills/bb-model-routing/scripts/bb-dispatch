@@ -2140,7 +2140,9 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
         if hooks:
             plan.setdefault("warnings", []).extend(h["message"] for h in hooks)
     # Return the full creation receipt including queue state; successful creation is not task completion.
-    return {"dry_run": False, "selection": plan, "result": result}
+    receipt = {"dry_run": False, "thread_id": str(created_id) if created_id else None,
+               "selection": plan, "result": result}
+    return receipt
 
 
 def parser():

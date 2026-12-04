@@ -182,6 +182,32 @@ environments:
         self.assertIn('parent', result['argv'])
         self.assertFalse(any(c[:2] == ('thread', 'spawn') for c in self.calls))
 
+    def test_successful_dispatch_returns_top_level_thread_id(self):
+        def receipt(*args):
+            if args[:2] == ('thread', 'spawn'):
+                self.calls.append(args)
+                # The parent ID comes first in the receipt; the top-level field must still be the new child.
+                return {'parentThreadId': 'thr_parent', 'thread': {'id': 'thr_child', 'status': 'queued'}}
+            return self.fake(*args)
+
+        result = m.dispatch(self.args(), receipt)
+        self.assertEqual(result['thread_id'], 'thr_child')
+        self.assertEqual(result['thread_id'], result['result']['thread']['id'])
+
+    def test_dry_run_has_no_top_level_thread_id(self):
+        result = m.dispatch(self.args('--dry-run'), self.fake)
+        self.assertNotIn('thread_id', result)
+
+    def test_unclear_creation_receipt_has_a_null_top_level_thread_id(self):
+        def no_id(*args):
+            if args[:2] == ('thread', 'spawn'):
+                self.calls.append(args)
+                return {'thread': {'status': 'queued'}}
+            return self.fake(*args)
+
+        result = m.dispatch(self.args(), no_id)
+        self.assertIsNone(result['thread_id'])
+
     def test_quiet_parent_notifications_spawn_with_tell_protocol(self):
         def prompt(result):
             return result['argv'][result['argv'].index('--prompt') + 1]
@@ -1135,6 +1161,23 @@ environments:
             with self.subTest(source_id=source_id), self.assertRaisesRegex(m.DispatchError, message):
                 m.dispatch(m.parser().parse_args([*prefix, source_id]), self.fake, now=1100)
         self.assertEqual(self.spawn_counter, 1)
+
+    def test_redispatch_returns_the_new_top_level_thread_id(self):
+        original = m.dispatch(self.args(), self.fake, now=1000)
+        source = original['result']['thread']['id']
+        self.requests[source] = [{'type': 'client/turn/requested', 'data': {'source': 'spawn', 'input': [
+            {'type': 'text', 'text': 'original task'},
+        ]}}]
+        argv = ['bb-dispatch', '--config', str(self.config), '--ledger', str(self.ledger), '--redispatch', source]
+        dispatch = m.dispatch
+        with mock.patch.object(m, 'dispatch', side_effect=lambda args: dispatch(args, self.fake, now=1200)), \
+                mock.patch('sys.argv', argv), mock.patch('sys.stdout', new_callable=io.StringIO) as out, \
+                mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.assertEqual(m.main(), 0)
+        result = json.loads(out.getvalue())
+        self.assertEqual(result['thread_id'], 'created_2')
+        self.assertEqual(result['thread_id'], result['result']['thread']['id'])
+        self.assertNotEqual(result['thread_id'], source)
 
     def test_on_failure_waits_while_a_retry_is_queued_but_not_for_deferred_messages(self):
         tid = m.dispatch(self.args(), self.fake, now=1000)['result']['thread']['id']
