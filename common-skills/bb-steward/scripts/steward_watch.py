@@ -13,6 +13,10 @@ For each registered steward:
   more) the steward is asked to tell the user to switch stewards. The count follows the thread; a successor
   thread starts from 0.
 - Running, queued messages, pending interaction or background activity: skip reconciliation and retries.
+- During reconciliation, child threads on "in progress" route lines that were created 12 hours ago or more are
+  listed to the steward once, and again every 24 hours while they stay on the line: a long session carries stale
+  context, so the steward decides whether to move the remaining work to fresh threads. This is a reminder, not a
+  reconciliation problem: it is never escalated to the user and does not fail reconciliation.
 - Turn failed with no retry queued: `bb thread retry` at 0/30/60/120/240/240-minute intervals, at most 6 times;
   a failure lasting 60 minutes needs the user's attention. After recovery one reminder asks the steward to check
   notifications that arrived during the failure.
@@ -78,6 +82,8 @@ SUMMARY_FREQUENT_OUTAGES = 3
 LOG_UNREADABLE = "BB model log unreadable"
 HANDOVER_COMPACTIONS = 8
 HANDOVER_REPEAT_COMPACTIONS = 4
+LONG_LIVED_HOURS = 12
+LONG_LIVED_REPEAT_HOURS = 24
 LEDGER_STALE_MESSAGES = 5
 LEDGER_STALE_MINUTES = 180
 USER_MESSAGES_KEPT = 50
@@ -605,6 +611,42 @@ class Checker:
                 note.update(ok=False, detail=str(exc)[:200])
         self.events.append(note)
 
+    def check_long_lived(self, tid, entry, running, threads):
+        """Child threads on in-progress route lines created LONG_LIVED_HOURS ago or more: remind once per thread,
+        then every LONG_LIVED_REPEAT_HOURS while it stays on the line."""
+        reminded = entry.get("long_lived") or {}
+        kept = {child: ts for child, ts in reminded.items() if child in running}
+        due = []
+        for child in running:
+            info = threads.get(child)
+            if not info or info.get("archived") or not info.get("created_at"):
+                continue
+            hours = (self.now - info["created_at"]) / 3600
+            last = kept.get(child)
+            if hours >= LONG_LIVED_HOURS and (last is None or self.now - last >= LONG_LIVED_REPEAT_HOURS * 3600):
+                due.append({"id": child, "hours": round(hours), "repeat": last is not None})
+        for item in due:
+            kept[item["id"]] = self.now
+        if kept:
+            entry["long_lived"] = kept
+        else:
+            entry.pop("long_lived", None)
+        if not due:
+            return
+        self.persist()
+        note = event(self.now, tid, "long_lived", threads=due)
+        if not self.dry_run:
+            listed = "; ".join(f"{d['id']} created {d['hours']} h ago" for d in due)
+            try:
+                self.bb.tell(tid, f"{TAG} Child threads on in-progress route lines have lived long: {listed}. A long "
+                             "session carries superseded instructions and abandoned approaches; see bb-steward "
+                             "\"Fresh thread for the next task\" for whether the remaining work should move to a "
+                             "fresh thread. No reply to the watchdog needed.")
+                note["ok"] = True
+            except Exception as exc:
+                note.update(ok=False, detail=str(exc)[:200])
+        self.events.append(note)
+
     def handle_failure(self, tid, entry, info, name):
         outage = entry.get("outage")
         if not outage:
@@ -663,6 +705,10 @@ class Checker:
         else:
             ids = sw.reconcile_workbook(text, now=datetime.fromtimestamp(self.now))["referenced_threads"]
             threads = self.bb.threads(ids) if ids else {}
+            try:
+                self.check_long_lived(tid, entry, sw.running_thread_ids(text), threads)
+            except Exception as exc:
+                self.events.append(event(self.now, tid, "warning", source="long_lived", detail=str(exc)[:200]))
             unlisted = 0
             if entry.get("ref"):
                 # A remote workbook may not have the new thread IDs yet: while the steward has other running
@@ -1015,7 +1061,7 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
     elif not olds and not workbook.is_file():
         raise WatchError(f"Workbook not found: {workbook}; pass --ref when the remote branch is the source of truth")
     entry["name"] = name if name is not None else inherited.get("name") or (Path(identity[0]).name if identity[0] else workbook.stem)
-    runtime = {k: previous[k] for k in ("problems", "last_nudge", "pending_nudge", "outage", "models", "model_observation", "compaction") if k in previous}
+    runtime = {k: previous[k] for k in ("problems", "last_nudge", "pending_nudge", "outage", "models", "model_observation", "compaction", "long_lived") if k in previous}
     state.get("retired", {}).pop(thread, None)
     state["stewards"][thread] = {**entry, **runtime}
     for old, old_entry in olds:
@@ -1098,6 +1144,10 @@ def report(state, events, now, since_minutes):
                              + (", asked to re-read the rules" if e.get("new") else "")
                              + (", reminded to switch stewards" if e.get("handover") else "")
                              + (" (reminder failed to send)" if e.get("ok") is False else ""))
+            elif e["event"] == "long_lived":
+                lines.append(f"  {hhmm(e['ts'])} long-lived child threads: "
+                             + ", ".join(f"{t['id']} {t['hours']} h" for t in e.get("threads", []))
+                             + (" (reminder failed to send)" if e.get("ok") is False else ""))
         outage = entry.get("outage")
         if outage and outage.get("escalated"):
             attention.append(f"{name}: turns failing for {(now - outage['since']) / 60:.0f} min, watchdog retried {outage['retries']} times")
@@ -1142,6 +1192,9 @@ def summary(state, events, now, days):
             c["outage_minutes"] += e.get("minutes", 0)
         elif kind == "compaction":
             c["compactions"] += e.get("new", 0)
+        elif kind == "long_lived":
+            c["long_lived"] += len(e.get("threads", []))
+            c["long_lived_repeats"] += sum(1 for t in e.get("threads", []) if t.get("repeat"))
     stewards, hooks = {}, []
     for tid, c in per.items():
         name = (state["stewards"].get(tid) or {}).get("name") or tid
@@ -1213,7 +1266,9 @@ def main(argv=None):
                     for s in res["stewards"].values():
                         print(f"{s['name']}: checks {s.get('checks', 0)}, nudges {s.get('nudges', 0)}, resolve share {s['resolve_share']}, "
                               f"retries {s.get('retries', 0)}, outages {s.get('outages', 0)}, takeovers {s.get('handovers', 0)}, "
-                              f"model changes {s.get('model_changes', 0)}, compactions {s.get('compactions', 0)}")
+                              f"model changes {s.get('model_changes', 0)}, compactions {s.get('compactions', 0)}, "
+                              f"long-lived child reminders {s.get('long_lived', 0)} "
+                              f"({s.get('long_lived_repeats', 0)} still on the line a day later)")
                     for h in res["hooks"]:
                         print(f"review hook {h['hook']}: {h['detail']}")
             return 0

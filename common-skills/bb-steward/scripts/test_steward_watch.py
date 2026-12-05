@@ -753,6 +753,63 @@ class WatchTests(unittest.TestCase):
         old = watch.summary(self.state, events, NOW + 8 * 86400, days=7)
         self.assertEqual(old["stewards"], {})
 
+    def test_long_lived_child_is_listed_once_then_daily_until_it_leaves_the_line(self):
+        child = "thr_child00001"
+        self.workbook.write_text(GOOD.replace("← waiting on user", f"← in progress {child}"))
+        self.bb.set(child, status="active", idle=0, created_at=NOW - 11 * HOUR)
+        self.assertEqual(self.tick(NOW)["result"], "ok")
+        self.assertEqual(self.bb.tells, [])
+        self.assertEqual(self.tick(NOW + HOUR)["result"], "ok")
+        self.assertEqual(len(self.bb.tells), 1)
+        self.assertIn(f"{child} created 12 h ago", self.bb.tells[0][1])
+        self.tick(NOW + 2 * HOUR)
+        self.tick(NOW + 24 * HOUR)
+        self.assertEqual(len(self.bb.tells), 1)
+        self.tick(NOW + 25 * HOUR)
+        self.assertEqual(len(self.bb.tells), 2)
+        self.assertIn("long-lived child threads: thr_child00001 36 h", self.report(NOW + 25 * HOUR))
+        counts = watch.summary(self.state, watch.read_events(self.state_path), NOW + 26 * HOUR, days=7)["stewards"][TID]
+        self.assertEqual((counts["long_lived"], counts["long_lived_repeats"]), (2, 1))
+        self.workbook.write_text(GOOD)
+        self.tick(NOW + 26 * HOUR)
+        self.assertNotIn("long_lived", self.state["stewards"][TID])
+        self.assertEqual(len(self.bb.tells), 2)
+
+    def test_long_lived_reminder_respects_dry_run_and_is_not_resent_after_failed_send(self):
+        child = "thr_child00001"
+        self.workbook.write_text(GOOD.replace("← waiting on user", f"← in progress {child}"))
+        self.bb.set(child, status="active", idle=0, created_at=NOW - 20 * HOUR)
+        self.tick(NOW, dry_run=True)
+        self.assertEqual(self.bb.tells, [])
+        self.assertFalse(self.state_path.exists())
+        self.state["stewards"][TID].pop("long_lived", None)
+        self.bb.fail_tell = True
+        self.assertEqual(self.tick(NOW)["result"], "ok")
+        self.bb.fail_tell = False
+        self.tick(NOW + HOUR)
+        self.assertEqual(self.bb.tells, [])
+        self.assertIn("reminder failed to send", self.report(NOW + HOUR))
+
+    def test_long_lived_reminder_survives_reregistration_and_its_failure_leaves_reconciliation_running(self):
+        child = "thr_child00001"
+        self.workbook.write_text(BROKEN.replace("← waiting on user", f"← in progress {child}"))
+        self.bb.set(child, status="active", idle=0, created_at=NOW - 20 * HOUR)
+        with mock.patch.object(watch.Checker, "check_long_lived", side_effect=RuntimeError("boom")):
+            self.assertEqual(self.tick(NOW)["result"], "nudged")
+        self.assertEqual(len(self.bb.tells), 1)
+        self.assertEqual(self.bb.retries, [])
+        self.assertIn("long_lived", [e.get("source") for e in watch.read_events(self.state_path)])
+        reminders = lambda: [m for _, m in self.bb.tells if "lived long" in m]
+        self.assertEqual(reminders(), [])
+        self.tick(NOW + HOUR)
+        self.assertEqual(len(reminders()), 1)
+        watch.register(self.state, self.bb, TID, str(self.workbook), manage_automation=False, state_path=self.state_path)
+        self.tick(NOW + 2 * HOUR)
+        self.assertEqual(len(reminders()), 1)
+
+    def test_thread_creation_time_is_read_in_seconds(self):
+        self.assertEqual(watch.sw.normalize_thread({"id": "thr_x", "createdAt": NOW * 1000})["created_at"], NOW)
+
 
 class CliTests(unittest.TestCase):
     def test_run_is_silent_when_nothing_to_report(self):

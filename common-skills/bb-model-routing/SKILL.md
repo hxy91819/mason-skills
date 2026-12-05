@@ -9,7 +9,7 @@ description: Use when the user explicitly invokes $bb-model-routing to dispatch 
 
 ## Dispatch entry
 
-When the agent decides on its own to use a subagent, or the user only asks to "check it with a subagent", use the host's default mechanism. Viewing or continuing an existing thread uses the existing context.
+When the agent decides on its own to use a subagent, or the user only asks to "check it with a subagent", use the host's default mechanism. Viewing an existing thread or sending it a follow-up needs no dispatch.
 
 Call `bb-dispatch` for tasks the user has already requested. Tool aliases, models, reasoning levels, and environment mappings follow the user configuration. Before dispatching, confirm the configuration file exists; when `bb-dispatch` reports `cannot read config <path>`, also check that path first: only if the file truly does not exist, enter bootstrap — follow [First-time configuration bootstrap](references/bootstrap.md), reporting progress as you go while detecting available providers and models, propose a configuration, write it after user confirmation, verify with dry-run, then return to dispatching. If the file exists but cannot be read, the configuration is corrupt: report and repair it, do not create a new one over it. Read [Configuration and dispatch](references/dispatch.md) when adjusting existing mappings. For parameter details see `bb-dispatch --help`.
 

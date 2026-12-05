@@ -24,9 +24,9 @@ guesses; have it return facts and possible causes with evidence; it does not dec
 Bugs the user reports go straight to a fix thread: the task brief carries the user's exact words, attachment paths
 and the plainly visible symptom; root-cause
 localization is the fix thread's job. Code and doc changes, long-running work, parallelizable independent tasks,
-independent reviews and work that handles secrets are also dispatched. Every hand-off loses detail, and errors in
-a child thread's summary read just as confidently as correct conclusions, so judgment is never outsourced and
-acceptance never relies on the summary alone.
+independent reviews and work that handles secrets are also dispatched. A child thread's summary drops detail, and
+its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
+never relies on the summary alone.
 
 Before starting, load `$bb-model-routing`; dispatching, difficulty classification, the task template and waiting
 rules all follow it.
@@ -333,7 +333,7 @@ notifications only to queue, so ordinary clarifications do not use such tools.
 3. Handle each "decision I introduced" individually: put it in the workbook, accept without recording, or send it
    back for rework — one of the three.
 
-Four pacing constraints, the first three learned from a first production build that went through more than ten
+Five pacing constraints, the first three learned from a first production build that went through more than ten
 overnight rounds of "write list — review — CI — approval — receipt":
 - **List gaps before starting**: for provisioning, migration or first-build stages, have the child thread deliver a
   gap list first (item by item against the existing environment: configuration, credentials, accounts, permissions,
@@ -358,6 +358,13 @@ overnight rounds of "write list — review — CI — approval — receipt":
   must approve the change, size it the way they ask. Every extra MR costs a CI round, a worktree on disk and one
   more state to carry across compactions: a project landing about a hundred MRs a day ended with thousands of
   leftover branches nobody could reconcile.
+- **Fresh thread for the next task**: a session that keeps working piles up superseded instructions and abandoned
+  approaches, and they steer what it does next: one acceptance thread, woken every 10 minutes for 20 hours,
+  stalled at 30 of 56 cases behind waits it could have cleared itself, while a fresh thread settled a sibling
+  problem in one round. Once a thread has delivered its task, the next task normally goes to a new thread, on the
+  same line too; the fix–review loop of what it delivered and small follow-ups stay with it. A new requirement is
+  shaped by the steward before it is dispatched. "It already has all the context" means the knowledge lives only
+  in that session: have the thread write down what its successor needs, then start fresh.
 
 ## Closing reconciliation
 
@@ -408,6 +415,8 @@ The watchdog does the following; throttling and escalation rules are in the scri
   replied with), it reminds once.
 - After every context compaction it nudges the steward to re-read the rules; when compactions accumulate to a
   threshold, it asks the steward to suggest the user switch stewards.
+- When a child thread on an `in progress` line was created 12 hours ago or more, it lists the thread to the
+  steward once, then every 24 hours while it stays on the line; see "Fresh thread for the next task".
 
 On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation"); no reply to
 it is needed. When the message asks you to tell the user (model changed, the same problem nudged twice, recovery after

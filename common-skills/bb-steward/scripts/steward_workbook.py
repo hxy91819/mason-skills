@@ -466,6 +466,7 @@ def normalize_thread(raw: dict) -> dict:
         "interaction": bool(raw.get("hasPendingInteraction")),
         "background": any((activity.get(k) or 0) > 0 for k in ALIVE_ACTIVITY_KEYS),
         "updated_at": (raw.get("updatedAt") or 0) / 1000,
+        "created_at": (raw.get("createdAt") or 0) / 1000,
         "parent": raw.get("parentThreadId"),
         "provider": raw.get("providerId"),
         "title": raw.get("title"),
