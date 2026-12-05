@@ -1,6 +1,6 @@
 ---
 name: tencent-cloud-pitfalls
-description: 腾讯云开通与排障的已知坑。三种情况使用：在新主账号上首次用 IaC 或 API 开通产品（TKE 网络插件、CLS 采集、云监控告警、COS 策略、TCR、CLB、DNSPod、TAT）；腾讯云 API 返回不说明原因的拒绝，如 ClusterNotSuitEnableVPCCNI、role not exist、TradeFailed、NotPurchased、ServiceNotSubscribed；或删除、退还、IaC refresh 的回读和「不存在」字面不一致，如 NodePoolQueryFailed、ResourceNotFound、包月 TerminateInstances。只选择 tccli 账号或查询已有资源时不使用。
+description: 腾讯云开通与排障的已知坑。四种情况使用：在新主账号上首次用 IaC 或 API 开通产品（TKE 网络插件、CLS 采集、云监控告警、COS 策略、TCR、CLB、DNSPod、TAT）；腾讯云 API 返回不说明原因的拒绝，如 ClusterNotSuitEnableVPCCNI、role not exist、TradeFailed、NotPurchased、ServiceNotSubscribed；删除、退还、IaC refresh 的回读和「不存在」字面不一致，如 NodePoolQueryFailed、ResourceNotFound、包月 TerminateInstances；进入或退出轻量应用服务器救援模式，或 tccli help 没有列出但 DescribeInstancesDeniedActions 里有的产品动作。只选择 tccli 账号或查询已有资源时不使用。
 ---
 
 # 腾讯云开通与排障踩坑
@@ -63,5 +63,6 @@ description: 腾讯云开通与排障的已知坑。三种情况使用：在新�
 - CAM 写请求的类型
 - CynosDB
 - pulumi-tencentcloud v0.2.3
+- 轻量应用服务器救援模式
 
 用临时管理员密钥操作生产账号，或在多人共用的账号里操作时，先读 [references/production-operations.md](references/production-operations.md)。

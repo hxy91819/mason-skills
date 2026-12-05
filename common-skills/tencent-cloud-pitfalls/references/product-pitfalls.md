@@ -154,3 +154,16 @@
 - 原要求为云侧拒绝时，不自行用guest防火墙替代。若云侧没有可用关闭能力，呈现无角色、无user-data的实际证据及metadata可达偏差，由安全边界负责人决定是否接受；不能自动降低验收标准。
 
 证据索引：Lightspace 13.8 A6-26/A6-27（2026-11-10）；原生SG回读、唯一execution回执与角色/公网回读分别保留，未联系厂商。
+
+## 轻量应用服务器救援模式
+
+`tccli lighthouse help` 可能没有 `EnterRescueMode` 和 `ExitRescueMode`。本次 tccli 3.1.159.1、接口版本 `2020-03-24` 就是这样；同次核对的 API 文档索引和官方 Python SDK 的 `LighthouseClient` 也没有这两个方法。控制台说明有操作步骤，不列动作名和参数。动作仍存在：对目标实例调 `DescribeInstancesDeniedActions` 能看到这两个名字。help 没有时，用缺参调用确认必填字段，再发正式请求。
+
+进入救援模式用 SDK `LighthouseClient.call("EnterRescueMode", params)`，地域用实例所在地域。
+
+- 必填是单数 `InstanceId` 和 `Password`。`Username` 填 `root` 可以成功。空参数回包依次要求这两个字段。
+- 成功响应只有 `RequestId`。完成看 `DescribeInstances`：`InstanceState` 为 `RESCUE_MODE`，`LatestOperation` 为 `EnterRescueMode`，`LatestOperationState` 为 `SUCCESS`。进行中是 `ENTER_RESCUE_MODE` 加 `OPERATING`。已经拿到 `RequestId` 后只回读，不要因为还停在进行中就再调用一次。
+- [控制台说明](https://cloud.tencent.com/document/product/1207/86184)要求进入前备份，并建议先手动关机；强制关机可能丢数据。本次是运行中的空实例直接调用，约两分半进入 `RESCUE_MODE`。有数据的实例不要照搬这次的直接调用。
+- 这个密码只用于救援模式期间的 VNC 登录，默认用户名是 `root`。退出后用原来的登录方式。
+- 救援模式中，`DescribeInstancesDeniedActions` 会拒绝开关机、重装和改密。控制台另一句写仅支持 VNC、查看详情、续费、重启、编辑标签和自助检测，和拒绝列表不完全一致，以当次 DeniedActions 回读为准。
+- `ExitRescueMode` 本次没有调用。要退出时先用缺参回包确认参数，不要套用进入时的 `Password`。控制台说明退出会重启实例。
