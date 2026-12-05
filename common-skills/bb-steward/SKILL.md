@@ -364,7 +364,11 @@ overnight rounds of "write list — review — CI — approval — receipt":
   problem in one round. Once a thread has delivered its task, the next task normally goes to a new thread, on the
   same line too; the fix–review loop of what it delivered and small follow-ups stay with it. A new requirement is
   shaped by the steward before it is dispatched. "It already has all the context" means the knowledge lives only
-  in that session: have the thread write down what its successor needs, then start fresh.
+  in that session. When replacing such a thread, or when a line closes, ask the thread for knowledge candidates:
+  each states what later work would need and which existing repository document it corrects. Rule on each by the
+  admission test of "Key decisions"; most end with the thread. The thread writes only the adopted ones into the
+  repository, correcting or deleting stale text before adding new; run state (leases, build IDs, checkpoints)
+  goes into a hand-off note in thread storage for its successor.
 
 ## Closing reconciliation
 
