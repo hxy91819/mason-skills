@@ -125,8 +125,6 @@ skills:
   note: 审查结果的共享 HTML 输出：文字对照、真实修复滑块和反馈复制
 - name: safe-refactor
   note: 手动启动的保持行为重构：影响面、旧版基线与独立验收
-- name: screenshot-evidence
-  note: Browser screenshots for change comparisons and read-only patrols
 - name: setup-matt-pocock-skills
   source: mattpocock-skills
   note: 该仓库工程技能的一次性初始配置

@@ -1,6 +1,6 @@
 interface:
   display_name: "Review HTML Report"
-  short_description: "统一审查 HTML 报告：折叠问题卡，每个问题一处前后对比，供审查技能按需调用"
-  default_prompt: "Use $review-html-report to render existing review findings and evidence as a self-contained HTML report."
+  short_description: "浏览器截图取证、只读巡检与单文件审查 HTML 报告"
+  default_prompt: "Use $review-html-report to capture visual evidence when requested and render review findings as a self-contained HTML report."
 policy:
   allow_implicit_invocation: true

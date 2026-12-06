@@ -1,5 +1,0 @@
-interface:
-  display_name: Screenshot Evidence
-  short_description: Capture comparable browser screenshots or inspect a deployed site read-only
-policy:
-  allow_implicit_invocation: true
