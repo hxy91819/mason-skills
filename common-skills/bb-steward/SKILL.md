@@ -60,26 +60,29 @@ an area is never finished, so stewards are rotated via the watchdog's compaction
 
 Splitting work to a new steward is done by this steward, writing the hand-off while it still knows the backstory:
 
-1. Open a new thread with `bb thread spawn --prompt-file -`, without a parent thread (the new steward answers
-   directly to the user). A split-off or successor steward preferably inherits this steward's harness
-   (BB provider), model and reasoning depth; when the user explicitly specifies otherwise, follow the user. Look up
-   the provider with `bb thread show --self --json`, and the model and `reasoningLevel` from `data.execution` of this
-   thread's latest `client/turn/requested` event (`bb thread log --self --json --all`, extracting only execution
-   metadata). Pass `--provider`, `--model` and `--reasoning-level` explicitly at creation; do not rely on omitting
-   them to inherit: omitted values fall back to the project default. If the provider does not support reasoning
-   depth, omit that parameter; if a value cannot be found or the original configuration is unavailable, state the
-   gap and alternatives rather than silently switching configuration. This is the inheritance rule for creating a
-   peer steward; worker child threads still go through `$bb-model-routing` (which defaults to `full`).
-   Always pass `--permission-mode full` (full access) explicitly whenever calling `bb thread spawn` directly
-   (including for a new steward); `auto` mode is forbidden, and the mode is neither inherited nor omitted
-   (omitting falls back to the project's remembered mode).
-   The first message starts with `/bb-steward new goal "<goal>"` and states: the user's exact words on this matter
-   with dates, existing child threads with their status and output locations, background material paths, resources
-   shared with this steward and how to coordinate (e.g. whom to ask for a test-environment window), off-limits scope,
-   related decisions the user has already made, and the next step. Note that this steward's workbook is read-only
-   reference, and the new steward creates its own workbook and requirement ledger.
-2. Move the related child threads over with `bb thread update <thread> --parent-thread <new steward>`, and send each
-   a one-line `bb thread tell` saying who is now responsible.
+1. Open the new steward with the script, passing the brief on stdin:
+
+   ```bash
+   python3 scripts/steward_watch.py spawn --goal '<goal>' [--move <child thread> ...] <<'EOF'
+   <brief>
+   EOF
+   ```
+
+   It opens a thread in the current project without a parent (the new steward answers directly to the user) on
+   this steward's provider, model and reasoning level with full access, sends `/bb-steward new goal "<goal>"`
+   followed by the brief, moves each `--move` child thread over and tells it who is now responsible. Pass
+   `--provider`, `--model`, `--reasoning-level`, `--project` or `--environment` only when the user names another
+   configuration or directory. When it cannot read this steward's configuration it stops and names the missing
+   value: tell the user the gap and the alternatives. `--dry-run` previews. Worker child threads still go through
+   `$bb-model-routing`; any other direct `bb thread spawn` passes `--permission-mode full` explicitly, since an
+   omitted mode falls back to the project's remembered one and `auto` is forbidden.
+   The brief states: the user's exact words on this matter with dates, existing child threads with their status
+   and output locations, background material paths, resources shared with this steward and how to coordinate
+   (e.g. whom to ask for a test-environment window), off-limits scope, related decisions the user has already
+   made, and the next step. Note that this steward's workbook is read-only reference, and the new steward creates
+   its own workbook and requirement ledger.
+2. If a step in the command's output `steps` failed, complete that move or notice by hand
+   (`bb thread update <thread> --parent-thread <new steward>`, `bb thread tell`).
 3. User to-dos belonging to the new goal are handed to the new steward and renumbered there; in this workbook mark
    the original items completed and note which number they moved to, so one matter has only one number. Conventions
    that apply to both sides move into `shared-conventions.md` (see key decisions under "Workbook").
@@ -229,11 +232,16 @@ errors and statistics.
    notification stays retired, and re-registers only when the user explicitly resumes that goal. Otherwise register
    the watchdog (see "Watchdog"); a non-empty `handovers` in its output means you have taken over another thread —
    complete it per "Takeover".
+4. When the `init` or `register` output carries `next`, follow it once the steps above and any takeover backfill
+   are done: a new steward aligns its understanding with the user through `$grilling` before it dispatches,
+   because a steward that misreads the goal misdirects everything it dispatches afterwards.
 
 ## Takeover
 
 After a session fault, model downgrade or too many compactions, the user opens a new thread for you to take over the
-same goal. Registering the watchdog completes the hand-over: the watchdog switches this workbook's registration to
+same goal, or asks the old steward to open its successor: that is the same `spawn` command with `--successor` and
+no `--move`, which sends `/bb-steward take over @thread:<old steward>` with the workbook path and a brief of
+what the books do not yet hold. Registering the watchdog completes the hand-over: the watchdog switches this workbook's registration to
 you, moves the old steward's running, just-finished and `in progress`-referenced child threads under you, cancels the old
 thread's queued automatic retries, and tells the old thread to stop. If the registration output `handovers` shows a
 failed step, complete it manually.

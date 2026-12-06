@@ -30,6 +30,7 @@ For each registered steward:
 
 Usage:
   steward_watch.py register --workbook <path> [--ref origin/main] [--name <short name>] [--thread thr_x] [--project proj_x]
+  steward_watch.py spawn --goal <goal> [--successor] [--move thr_child ...] [--environment <id-or-path>] < brief
   steward_watch.py retire [--thread thr_x] --reason <reason> [--successor thr_y]
   steward_watch.py roster [--thread thr_x]
   steward_watch.py unregister [--thread thr_x]
@@ -41,6 +42,8 @@ Registrations and run state live in ${XDG_STATE_HOME:-~/.local/state}/bb-steward
 BB_STEWARD_WATCH_STATE or --state); the event log is watch.events.jsonl in the same directory and drops its older
 half beyond 2 MB. The first registration creates the script automation in the current project. Model changes,
 problems nudged twice and escalated outage recoveries reach the user through the steward's reply. Registering the
+spawn opens a peer steward on the calling steward's provider, model and reasoning level, with full access and no
+parent thread; the brief is read from stdin. Registering the
 same workbook from another thread is a takeover: the new registration is saved first, then moving child threads,
 cancelling old retries and the handover notice are each attempted independently, and the output's ledger_gap
 reports how many user messages the old steward left unrecorded. run prints nothing when there is nothing to
@@ -140,6 +143,17 @@ class Bb:
 
     def log(self, thread, after):
         return self._run(["thread", "log", thread, "--after-seq", str(after), "--limit", "10000"])
+
+    def spawn(self, prompt, **options):
+        args = ["thread", "spawn", "--prompt-file", "-"]
+        for key, value in options.items():
+            if value:
+                args.extend(["--" + key.replace("_", "-"), str(value)])
+        data = self._run(args, stdin=prompt)
+        created = (data.get("thread") or data).get("id") if isinstance(data, dict) else None
+        if not created:
+            raise WatchError("bb thread spawn returned no thread ID; check `bb thread list` before retrying")
+        return created
 
     def reparent(self, thread, parent=None):
         self._run(["thread", "update", thread, *(["--parent-thread", parent] if parent else ["--clear-parent-thread"])])
@@ -1084,7 +1098,63 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
         state["pending_plugin_unregistrations"].remove(thread)
     title_result = mark_thread_title(bb, thread)
     return {"thread": thread, **entry, "automation": automation, "handovers": handovers,
-            "plugin": plugin_result, "title": title_result}
+            "plugin": plugin_result, "title": title_result, **({"next": sw.ALIGN_NOTE} if handovers else {})}
+
+
+def spawn_steward(state, bb, thread, goal, brief, moves=(), successor=False, provider=None, model=None,
+                  reasoning=None, project=None, environment=None, dry_run=False):
+    """Open a peer steward that inherits the calling steward's provider, model and reasoning level."""
+    if not thread:
+        raise WatchError("Missing --thread and not in a BB thread (no BB_THREAD_ID)")
+    if not brief.strip():
+        raise WatchError("The brief on stdin is empty; it is all the new steward starts from")
+    if successor and moves:
+        raise WatchError("--successor takes no --move: the successor's registration moves the child threads")
+    if provider and not model:
+        raise WatchError("--provider needs --model: this steward's model may not exist on another provider")
+    if not project:
+        raise WatchError("Missing --project and not in a BB thread (no BB_PROJECT_ID)")
+    entry = state["stewards"].get(thread) or {}
+    if successor and not entry:
+        raise WatchError(f"{thread} has no registered workbook for a successor to take over; register first")
+    if not provider:
+        provider = (bb.threads([thread]).get(thread) or {}).get("provider")
+        if not provider:
+            raise WatchError(f"Cannot read the provider of {thread}; pass --provider and --model")
+    if not (model and reasoning):
+        # The reasoning level is inherited even when the user names another model; a level the target does not
+        # list is rejected by bb at spawn, which is loud, while an omitted one silently becomes the project default.
+        requested = read_models(bb, thread, entry.get("model_observation", {}), claude=False)[1].get("requested")
+        if not requested and not model:
+            raise WatchError(f"Cannot read the model {thread} runs on; pass --model (and --reasoning-level)")
+        if not requested:
+            raise WatchError(f"Cannot read the reasoning level {thread} runs on; pass --reasoning-level")
+        model = model or requested["model"]
+        reasoning = reasoning or requested.get("reasoningLevel")
+    if successor:
+        where = entry["workbook"] + (f" @ {entry['ref']}" if entry.get("ref") else "")
+        head = (f'/bb-steward take over @thread:{thread}, goal "{goal}"\n\n'
+                f"Workbook: {where}. Register it to take over; it and the linked requirement ledger become yours.")
+    else:
+        head = f'/bb-steward new goal "{goal}"'
+    prompt = f"{head}\n\n{brief.strip()}\n"
+    result = {"project": project, "environment": environment, "provider": provider, "model": model,
+              "reasoning": reasoning, "permission_mode": "full"}
+    if dry_run:
+        return {**result, "prompt": prompt, "moves": list(moves)}
+    new = bb.spawn(prompt, provider=provider, model=model, reasoning_level=reasoning, permission_mode="full",
+                   project=project, environment=environment)
+    steps = []
+    for child in moves:
+        for step, call in (("reparent", lambda: bb.reparent(child, new)),
+                           ("notify", lambda: bb.tell(child, f"[bb-steward] @thread:{new} is now the steward "
+                                                      f"responsible for this work (goal: {goal}); report to it."))):
+            try:
+                call()
+                steps.append({"step": f"{step}:{child}", "ok": True})
+            except Exception as exc:
+                steps.append({"step": f"{step}:{child}", "ok": False, "detail": str(exc)[:200]})
+    return {"thread": new, **result, "steps": steps}
 
 
 # ---------- Reports and review ----------
@@ -1227,6 +1297,17 @@ def parser():
     reg.add_argument("--thread", default=os.environ.get("BB_THREAD_ID"), help="Steward thread ID; defaults to the current thread")
     reg.add_argument("--project", default=os.environ.get("BB_PROJECT_ID"), help="Project for the first automation; defaults to the current project")
     reg.add_argument("--no-automation", action="store_true", help="Register only; neither check nor create the automation (for tests or manual runs)")
+    sp = sub.add_parser("spawn", help="Open a peer steward on this steward's provider, model and reasoning level; brief on stdin")
+    sp.add_argument("--goal", required=True, help="The new steward's goal, one line")
+    sp.add_argument("--successor", action="store_true", help="The new steward takes over this steward's own goal")
+    sp.add_argument("--move", action="append", default=[], metavar="THREAD", help="Child thread to move to the new steward and notify (repeatable)")
+    sp.add_argument("--thread", default=os.environ.get("BB_THREAD_ID"), help="The steward to inherit from; defaults to the current thread")
+    sp.add_argument("--provider", help="Only when the user names another provider; needs --model")
+    sp.add_argument("--model", help="Only when the user names another model")
+    sp.add_argument("--reasoning-level", help="Only when the user names another reasoning level")
+    sp.add_argument("--project", default=os.environ.get("BB_PROJECT_ID"), help="Project for the new thread; defaults to the current project")
+    sp.add_argument("--environment", help="Environment ID or workspace path for the new thread; defaults to bb's choice")
+    sp.add_argument("--dry-run", action="store_true", help="Print the configuration and first message; create nothing")
     unreg = sub.add_parser("unregister", help="Remove a steward's registration")
     unreg.add_argument("--thread", default=os.environ.get("BB_THREAD_ID"))
     retirement = sub.add_parser("retire", help="Retire and release checks, keeping the reason and successor; sends no message and archives no thread")
@@ -1252,6 +1333,12 @@ def main(argv=None):
     try:
         if args.cmd == "roster":
             print(json.dumps(roster(load_state(path), bb, args.thread), ensure_ascii=False, indent=2))
+            return 0
+        if args.cmd == "spawn":
+            res = spawn_steward(load_state(path), bb, args.thread, args.goal, sys.stdin.read(), args.move,
+                                args.successor, args.provider, args.model, args.reasoning_level, args.project,
+                                args.environment, args.dry_run)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
         if args.cmd in ("report", "summary"):
             state = load_state(path)
@@ -1300,7 +1387,7 @@ def main(argv=None):
     except (WatchError, OSError) as exc:
         # Known failures still exit 0: the automation pauses after three failures in a row, and one bb hiccup or
         # disk problem must not stop the watchdog.
-        print(f"Watchdog did not finish: {exc}")
+        print(("Watchdog did not finish" if args.cmd == "run" else f"{args.cmd} failed") + f": {exc}")
         if args.cmd == "run" and not getattr(args, "dry_run", False):
             append_events(path, [event(time.time(), None, "error", detail=str(exc)[:300])])
         return 0 if args.cmd == "run" else 2

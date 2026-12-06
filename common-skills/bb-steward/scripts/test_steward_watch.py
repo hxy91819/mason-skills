@@ -58,6 +58,7 @@ class FakeBb:
         self.logs = []
         self.log_calls = []
         self.plugin_calls = []
+        self.spawned = []
 
     def steward(self, command, **values):
         self.plugin_calls.append((command, values))
@@ -83,6 +84,10 @@ class FakeBb:
     def log(self, thread, after):
         self.log_calls.append(after)
         return [r for r in self.logs if r["seq"] > after][:10000]
+
+    def spawn(self, prompt, **options):
+        self.spawned.append((prompt, options))
+        return "thr_spawned01"
 
     def reparent(self, thread, parent=None):
         self.reparents.append((thread, parent))
@@ -809,6 +814,87 @@ class WatchTests(unittest.TestCase):
 
     def test_thread_creation_time_is_read_in_seconds(self):
         self.assertEqual(watch.sw.normalize_thread({"id": "thr_x", "createdAt": NOW * 1000})["created_at"], NOW)
+
+    def requested(self, model="fable", level="high"):
+        self.bb.logs = [{"seq": 1, "type": "client/turn/requested",
+                         "data": {"execution": {"model": model, "reasoningLevel": level}}}]
+
+    def spawn(self, brief="brief", **kwargs):
+        return watch.spawn_steward(self.state, self.bb, TID, "CI upkeep", brief, **{"project": "proj_x", **kwargs})
+
+    def test_spawn_opens_a_peer_on_the_same_configuration_and_moves_named_children(self):
+        self.bb.set(provider="claude-code")
+        self.requested()
+        res = self.spawn("User said: split it.\n", moves=["thr_child00001"])
+        prompt, options = self.bb.spawned[0]
+        self.assertEqual(prompt, '/bb-steward new goal "CI upkeep"\n\nUser said: split it.\n')
+        self.assertEqual(options, {"provider": "claude-code", "model": "fable", "reasoning_level": "high",
+                                   "permission_mode": "full", "project": "proj_x", "environment": None})
+        self.assertEqual(self.bb.reparents, [("thr_child00001", "thr_spawned01")])
+        self.assertEqual([t for t, _ in self.bb.tells], ["thr_child00001"])
+        self.assertEqual((res["thread"], [s["ok"] for s in res["steps"]]), ("thr_spawned01", [True, True]))
+
+    def test_spawn_move_steps_fail_independently(self):
+        self.bb.set(provider="claude-code")
+        self.requested()
+        self.bb.reparent = mock.Mock(side_effect=watch.WatchError("move failed"))
+        res = self.spawn(moves=["thr_child00001", "thr_child00002"])
+        self.assertEqual([(s["step"], s["ok"]) for s in res["steps"]],
+                         [("reparent:thr_child00001", False), ("notify:thr_child00001", True),
+                          ("reparent:thr_child00002", False), ("notify:thr_child00002", True)])
+        self.bb.reparent = mock.Mock()
+        self.bb.fail_tell = True
+        res = self.spawn(moves=["thr_child00001"])
+        self.assertEqual([s["ok"] for s in res["steps"]], [True, False])
+        self.assertEqual(res["thread"], "thr_spawned01")
+
+    def test_spawn_successor_hands_over_this_workbook_and_user_choice_keeps_the_reasoning_level(self):
+        self.bb.set(provider="claude-code")
+        self.requested()
+        self.spawn(successor=True, provider="codex", model="astra", environment="/data/code/other")
+        prompt, options = self.bb.spawned[0]
+        self.assertTrue(prompt.startswith(f'/bb-steward take over @thread:{TID}, goal "CI upkeep"'))
+        self.assertIn(f"Workbook: {self.workbook}", prompt)
+        self.assertEqual((options["provider"], options["model"], options["reasoning_level"], options["environment"]),
+                         ("codex", "astra", "high", "/data/code/other"))
+        self.spawn(model="astra", reasoning="low")
+        self.assertEqual([self.bb.spawned[1][1][k] for k in ("provider", "model", "reasoning_level")],
+                         ["claude-code", "astra", "low"])
+
+    def test_spawn_states_the_gap_instead_of_falling_back_and_dry_run_creates_nothing(self):
+        self.bb.set(provider="claude-code")
+        gaps = ({}, {"model": "astra"}, {"brief": " "}, {"provider": "codex"}, {"project": None},
+                {"successor": True, "moves": ["thr_child00001"]})
+        for kwargs in gaps:
+            with self.assertRaises(watch.WatchError, msg=kwargs):
+                self.spawn(**kwargs)
+        self.requested()
+        del self.state["stewards"][TID]
+        with self.assertRaises(watch.WatchError):
+            self.spawn(successor=True)
+        preview = self.spawn(dry_run=True)
+        self.assertEqual((preview["model"], preview["permission_mode"]), ("fable", "full"))
+        self.assertEqual(self.bb.spawned, [])
+
+    def test_spawn_passes_the_project_and_reads_the_created_thread_from_bb(self):
+        bb = watch.Bb()
+        with mock.patch.object(watch.Bb, "_run", return_value={"id": "thr_real00001"}) as run:
+            self.assertEqual(bb.spawn("hello", provider="p", model="m", reasoning_level=None,
+                                      permission_mode="full", project="proj_x", environment=None), "thr_real00001")
+        args = run.call_args.args[0]
+        self.assertEqual(args, ["thread", "spawn", "--prompt-file", "-", "--provider", "p", "--model", "m",
+                                "--permission-mode", "full", "--project", "proj_x"])
+        self.assertEqual(run.call_args.kwargs["stdin"], "hello")
+        with mock.patch.object(watch.Bb, "_run", return_value={}), self.assertRaises(watch.WatchError):
+            bb.spawn("hello", project="proj_x")
+
+    def test_only_a_takeover_registration_asks_the_new_steward_to_align(self):
+        own = watch.register(self.state, self.bb, TID, str(self.workbook), manage_automation=False, state_path=self.state_path)
+        self.assertNotIn("next", own)
+        self.bb.set("thr_new00001")
+        taken = watch.register(self.state, self.bb, "thr_new00001", str(self.workbook), manage_automation=False,
+                               state_path=self.state_path)
+        self.assertIn("$grilling", taken["next"])
 
 
 class CliTests(unittest.TestCase):

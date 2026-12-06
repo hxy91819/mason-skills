@@ -24,6 +24,7 @@ class InitTests(unittest.TestCase):
         first = sw.init_workbook(self.repo)
         path = Path(first['path'])
         self.assertTrue(first['created'])
+        self.assertIn('$grilling', first['next'])
         self.assertTrue((path / '.git').is_dir())
         self.assertEqual(self.git('check-ignore', '.local/steward/'), '.local/steward/')
         exclude = self.repo / '.git/info/exclude'

@@ -767,6 +767,13 @@ def workbook_location(repo=None):
     return common.parent / ".local" / "steward", common
 
 
+ALIGN_NOTE = ("New steward: before dispatching anything or sending child threads instructions, load $grilling and "
+              "align with the user. State your understanding of the goal, its scope, what is off-limits, the "
+              "decisions already made and the next step, and ask only what the workbook, ledger and hand-off do not "
+              "answer. Child-thread reports that arrive meanwhile are only recorded. Start work once the user "
+              "confirms. If grilling is not installed, skip this.")
+
+
 def init_workbook(repo=None):
     path, common = workbook_location(repo)
     root = common.parent
@@ -807,7 +814,7 @@ def init_workbook(repo=None):
         subprocess.run(["git", "-C", str(path), "init"], capture_output=True,
                        text=True, check=True, timeout=10)
     return {"path": str(path), "created": created,
-            "ignored_by": result.stdout.strip(), "imported": sorted(imported)}
+            "ignored_by": result.stdout.strip(), "imported": sorted(imported), "next": ALIGN_NOTE}
 
 
 def format_workbook(path, *, dry_run=False, verbose_warnings=False):
