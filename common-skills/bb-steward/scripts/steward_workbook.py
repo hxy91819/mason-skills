@@ -501,8 +501,11 @@ def describe_thread(tid: str, state: str, info, now_ts: float) -> str:
 
 def bb_thread_list(*args):
     """Run `bb thread list ... --json` and return normalized threads; raises RuntimeError on failure."""
+    # bb caps the list at 200 by default; a steward that falls past it would look deleted and be retired.
+    limit = [] if "--limit" in args else ["--limit", "1000000"]
     try:
-        res = subprocess.run(["bb", "thread", "list", *args, "--json"], capture_output=True, text=True, timeout=60)
+        res = subprocess.run(["bb", "thread", "list", *args, *limit, "--json"], capture_output=True, text=True,
+                             timeout=60)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError(f"bb thread list could not run: {exc}") from exc
     try:
