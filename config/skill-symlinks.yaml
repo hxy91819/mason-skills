@@ -136,6 +136,8 @@ skills:
   note: 界面/文本中的 spec leak 审查
 - name: steward-catchup
   note: 管家给久未查看的用户补课：重点、注意事项、待批方案
+- name: steward-sync
+  note: 管家/子线程定期进展与卡点同步汇报（手动）
 - name: story-direction-review
   note: Story 完成后的方向独立检查
 - name: submit-pr-mr

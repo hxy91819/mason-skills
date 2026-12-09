@@ -10,7 +10,7 @@ triggers:
 
 这是流程类 Skill，默认仅在用户显式调用 `$skill-manifest-sync` 时运行。
 
-把仓库 `config/skill-symlinks.yaml`（推荐 user-scope 软链清单）落到当前电脑：创建缺失的软链、修复指向错误的软链、把指向本仓库但不在清单里的软链作为删除候选提示用户，并用本机白名单记录用户确认保留的例外。其他电脑 clone 本仓库后，执行一次即可获得与其他电脑一致的 skill 配置。
+把仓库 `config/skill-symlinks.yaml`（推荐 user-scope 软链清单）落到当前电脑：创建缺失的软链、修复指向错误的软链、把指向本仓库但不在清单里的软链作为删除候选提示用户，并用本机白名单记录用户确认保留的例外。其他电脑 clone 本仓库后，执行一次即可获得与其他电脑一致的 skill 配置；再执行一次 `git config core.hooksPath .githooks`，之后每次 `git pull` 都会以非交互 apply 自动补齐新登记的软链（多余软链只提示不删）。
 
 与 `harness-config-sync` 的边界：那个 skill 管多宿主之间的 prompt/skills 收敛（事实源 ↔ 各宿主入口）；本 skill 只管「本仓库清单 → user-scope（`~/.agents/skills`）」这一层软链，两者互补不重叠。
 

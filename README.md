@@ -144,6 +144,9 @@ Agents that discover user-scoped skills from `~/.agents/skills` can link individ
 ```bash
 # Sync recommended user-scope skills automatically:
 python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode apply --yes
+
+# Keep links in sync on every later git pull (once per clone):
+git config core.hooksPath .githooks
 ```
 
 On POSIX, the default manifest sync also links `bb-dispatch` into `~/.local/bin`.

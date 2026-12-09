@@ -45,7 +45,7 @@ triggers:
 
 Kimi Code 走原生快速路径：user scope 直接检查 `~/.agents/AGENTS.md`、`~/.agents/skills/`，project scope 直接检查从项目根到当前目录适用的 `AGENTS.md`/`agents.md` 和 `.agents/skills/`。仅当已有 Kimi 专有内容时再检查 `$KIMI_CODE_HOME/AGENTS.md`、`$KIMI_CODE_HOME/skills/`、项目 `.kimi-code/AGENTS.md` 与 `.kimi-code/skills/`；`KIMI_CODE_HOME` 未设置时默认为 `~/.kimi-code`。
 
-agy 走原生快速路径：project scope 检查仓库根 `AGENTS.md`、`.agents/skills/`；有 catalog 且其中有软链 Skill 时，还要检查 `.agents/skills.json`。user scope 只检查 `~/.gemini/config/AGENTS.md` 与 `~/.gemini/config/skills` 两条软链。新仓库需先注册 project（在仓库内运行 `agy --new-project`，之后可用 `agy --project <项目名或 ID>` 选择）才会加载 project 级内容；`~/.agents/AGENTS.md` 不被 agy 原生发现，必须经 user 软链接入。
+agy 走原生快速路径：project scope 检查仓库根 `AGENTS.md`、`.agents/skills/`；有 catalog 且其中有软链 Skill 时，还要检查 `.agents/skills.json`。user scope 只检查 `~/.gemini/config/AGENTS.md` 与 `~/.gemini/config/skills` 两条软链；user 级会跟随 `~/.agents/skills/` 下的子目录软链（2026-12-09 实测），不需要 `skills.json`。agy 的技能列表不含 `disable-model-invocation: true` 的手动 Skill，判断是否可发现要用 `/<name>` 实际调用，不以列表为准；清单内 Skill 缺失时先用 `$skill-manifest-sync` 的 `--mode check` 确认 user-scope 软链已建立。新仓库需先注册 project（在仓库内运行 `agy --new-project`，之后可用 `agy --project <项目名或 ID>` 选择）才会加载 project 级内容；`~/.agents/AGENTS.md` 不被 agy 原生发现，必须经 user 软链接入。
 
 Pi 走原生快速路径：user scope 检查 `~/.pi/agent/AGENTS.md`，skills 直接原生读取 `~/.agents/skills/`，不建任何专有 skills 入口；project scope 与标准宿主相同（仓库根 `AGENTS.md` 与 `.agents/skills/`）。
 
@@ -108,7 +108,7 @@ python3 ~/.kiro/skills/harness-config-sync/scripts/sync_project_agent_skills.py 
   --repo "$PWD" --target .kiro/skills --apply
 ```
 
-对 CodeBuddy 和 Claude 分别使用 `.codebuddy/skills`、`.claude/skills`。Kimi Code、Codex、Devin、Amp 与 DSH 直接读取 `.agents/skills`，不运行 catalog 链接脚本。agy 原生读取其中的真实子目录，但不跟随子目录软链；项目有 catalog 且其中存在软链 Skill 时，运行同一脚本 `--repo "$PWD" --agy --apply`，在 `.agents/skills.json` 的 `entries` 中以真实父目录绝对路径和 `include_only` 技能目录名显式登记。agy 内置 `agy-customizations/docs/json_configs.md` 确认了工作区配置位置、JSON 格式和绝对路径规则；目录条目只扫描下一层。catalog 只登记团队共享的标准入口；机器绝对路径指向的个人 Skill 不进入 catalog。
+对 CodeBuddy 和 Claude 分别使用 `.codebuddy/skills`、`.claude/skills`。Kimi Code、Codex、Devin、Amp 与 DSH 直接读取 `.agents/skills`，不运行 catalog 链接脚本。agy 在 project 级原生读取其中的真实子目录，但不跟随子目录软链（user 级会跟随，见上文）；项目有 catalog 且其中存在软链 Skill 时，运行同一脚本 `--repo "$PWD" --agy --apply`，在 `.agents/skills.json` 的 `entries` 中以真实父目录绝对路径和 `include_only` 技能目录名显式登记。agy 内置 `agy-customizations/docs/json_configs.md` 确认了工作区配置位置、JSON 格式和绝对路径规则；目录条目只扫描下一层。catalog 只登记团队共享的标准入口；机器绝对路径指向的个人 Skill 不进入 catalog。
 
 Kimi Code 默认合并自动发现目录；`extra_skill_dirs` 只追加目录，可以保留。`kimi --skills-dir` 会替换自动发现目录；发现固定启动脚本使用该参数时，确保其中显式包含所需标准目录，或者报告它会绕过同步结果。Kimi 手动调用 Skill 使用 `/skill:<name>`；`disable-model-invocation: true` 可直接控制其自动调用，`agents/openai.yaml` 只服务支持该文件的其他宿主。Devin 与 DSH 手动调用均使用 `/<name>`；两者都不读 `agents/openai.yaml`，Devin 的等效控制是 SKILL.md frontmatter 的 `triggers: [user]`（缺省 `[user, model]` 允许 agent 自动触发），DSH 则认 `disable-model-invocation` 与 `user-invocable`。
 
