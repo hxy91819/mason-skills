@@ -43,6 +43,7 @@ Usage rules:
 
 - Task text holds only goal, scope, inputs, and acceptance; do not write provider, model, or reasoning level into it.
 - "Read first" must include the authoritative sources for terms (glossary, option files, status lists); the implementation only references them and does not coin new names; if terms are not finalized, finalize them before dispatching.
+- Cite files, scripts and tools by main-checkout or `origin/main` paths, which outlive the task; a temporary worktree path breaks once that worktree is removed mid-run.
 - When the goal or boundary comes from the user's request, attach the user's original words; when restating rules or constraints, state the reason and scope, so the child thread can judge cases the rules do not cover.
 - When multiple child threads change the same repository, state in "Before starting" which files the parent thread changes, and that child threads pull latest before changing files.
 - Batch tasks apply stop conditions per item by default: an item that does not satisfy one is skipped and listed in the final summary; stop the whole batch only when the task explicitly says to stop everything.
