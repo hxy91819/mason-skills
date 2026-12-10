@@ -164,6 +164,24 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(saved["retired"][TID]["reason"], "goal closed")
         self.assertNotIn(TID, saved["pending_plugin_unregistrations"])
 
+    def test_retire_lists_routing_lines_and_evidence_it_leaves_behind(self):
+        project = self.dir / "project"
+        workbook = project / ".local" / "steward" / "topic.md"
+        (workbook.parent / "topic").mkdir(parents=True)
+        workbook.write_text(BROKEN)
+        (workbook.parent / "topic" / "run.log").write_text("12345")
+        (project / "AGENTS.md").write_text("# Rules\n- Topic: workbook `.local/steward/topic.md`\n- Other\n")
+        self.state["stewards"][TID]["workbook"] = str(workbook)
+        result = watch.retire(self.state, self.bb, TID, self.state_path, "goal closed")
+        self.assertEqual(result["cleanup"]["agents_md"], {"path": str(project / "AGENTS.md"), "lines": [2]})
+        self.assertEqual(result["cleanup"]["evidence"], {"path": str(workbook.parent / "topic"), "bytes": 5})
+        self.assertEqual(result["next"], watch.RETIRE_CLEANUP_NOTE)
+
+    def test_retire_without_leftovers_adds_no_cleanup(self):
+        result = watch.retire(self.state, self.bb, TID, self.state_path, "goal closed")
+        self.assertNotIn("cleanup", result)
+        self.assertNotIn("next", result)
+
     def test_retire_rejects_unknown_successor_before_removing_registration(self):
         with self.assertRaises(watch.WatchError):
             watch.retire(self.state, self.bb, TID, self.state_path, "handed over", "thr_unknown")

@@ -1006,6 +1006,37 @@ def remember_retirement(state, thread, entry, reason, successor=None, now=None):
     }
 
 
+RETIRE_CLEANUP_NOTE = ("Retired steward cleanup: delete the routing lines listed in cleanup.agents_md and commit them per "
+                       "project conventions; prune cleanup.evidence to what the workbook still links (summaries, receipts, "
+                       "reports) and remove runtime copies, stacks and caches that nothing references.")
+
+
+def retirement_cleanup(workbook):
+    """Leftovers a retiring steward still owns: its AGENTS.md routing lines and its evidence directory."""
+    if not workbook:
+        return {}
+    path, cleanup = Path(workbook), {}
+    root = next((parent for parent in path.parents
+                 if ".local" not in parent.parts and (parent / "AGENTS.md").is_file()), None)
+    if root:
+        agents = root / "AGENTS.md"
+        try:
+            needle = str(path.relative_to(root))
+        except ValueError:
+            needle = path.name
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            lines = [number for number, line in enumerate(agents.read_text(encoding="utf-8").splitlines(), 1)
+                     if needle in line]
+            if lines:
+                cleanup["agents_md"] = {"path": str(agents), "lines": lines}
+    evidence = path.with_suffix("")
+    if evidence != path and evidence.is_dir():
+        with contextlib.suppress(OSError):
+            size = sum(item.lstat().st_size for item in evidence.rglob("*") if item.is_file() and not item.is_symlink())
+            cleanup["evidence"] = {"path": str(evidence), "bytes": size}
+    return cleanup
+
+
 def retire(state, bb, thread, state_path, reason="watchdog released manually", successor=None):
     if not thread:
         raise WatchError("Missing --thread and not in a BB thread (no BB_THREAD_ID)")
@@ -1024,8 +1055,9 @@ def retire(state, bb, thread, state_path, reason="watchdog released manually", s
         retry = {"status": "skipped", "reason": str(exc)[:200]}
     if removed:
         append_events(state_path, [event(time.time(), thread, "unregister", reason=reason, successor=successor)])
+    cleanup = retirement_cleanup(state["retired"][thread].get("workbook"))
     return {"thread": thread, "removed": bool(removed), "plugin": plugin, "retry": retry,
-            **state["retired"][thread]}
+            **state["retired"][thread], **({"cleanup": cleanup, "next": RETIRE_CLEANUP_NOTE} if cleanup else {})}
 
 
 def roster(state, bb, thread=None):

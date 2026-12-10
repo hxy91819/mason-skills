@@ -302,6 +302,8 @@ It defaults to the current `BB_THREAD_ID`; `--thread` can be passed explicitly. 
 watchdog and platform binding, cancels queued retries, and keeps the retirement destination; it does not archive the
 thread, delete the workbook, broadcast notifications, or affect other stewards' checks. When output `plugin` or
 `retry` is `skipped`, report the unfinished cleanup; a failed plugin unbind is retried by the next watchdog run.
+When the output carries `cleanup` (routing lines in the project `AGENTS.md`, the evidence directory), follow its
+`next` in the same turn.
 `unregister` is the compatible release entry and also keeps the retirement record.
 Waiting for the user, a scheduled window or child-thread reports still counts as serving; never retire merely because
 idle. Automatic takeover also records the old steward's new destination.
