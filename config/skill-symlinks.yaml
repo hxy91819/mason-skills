@@ -36,9 +36,6 @@ skills:
   note: 管家模式：跨会话推进目标，维护工作簿，经 bb-model-routing 派发
 - name: chatgpt-web-image
   note: 通过已登录 ChatGPT 浏览器生成并保存图片
-- name: code-review
-  source: mattpocock-skills
-  note: 双轴审查：仓库编码规范 + 规格符合度
 - name: codebase-design
   source: mattpocock-skills
   note: 深模块设计的共享词汇与改进时机
@@ -142,16 +139,10 @@ skills:
 - name: tdd
   source: mattpocock-skills
   note: 测试驱动开发 red-green-refactor
-- name: teach
-  source: mattpocock-skills
-  note: 在当前工作区多会话教学一个主题
 - name: tencent-cloud-pitfalls
   note: 腾讯云新账号开通与云 API 笼统拒绝时的已知坑和排查方法
 - name: test-audit
   note: 测试编写门禁与逐条证据审计（改编自 OpenClaw，MIT）
-- name: to-questionnaire
-  source: mattpocock-skills
-  note: 把独自答不了的决策变成给知情人的问卷
 - name: to-spec
   source: mattpocock-skills
   note: 把已讨论的内容合成 spec 并发布到 tracker
