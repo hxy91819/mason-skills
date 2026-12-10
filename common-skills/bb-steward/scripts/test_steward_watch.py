@@ -598,7 +598,7 @@ class WatchTests(unittest.TestCase):
         self.workbook.write_text(GOOD.replace("Updated: 2026-10-26", "Updated: 2026-10-26; [Requirements ledger](workbook-requirements.md)"))
         return ledger
 
-    def test_each_new_compaction_asks_for_reread_and_eighth_asks_user_to_hand_over(self):
+    def test_each_new_compaction_asks_for_reread_and_fourth_asks_user_to_hand_over(self):
         self.workbook.write_text(GOOD)
         compacted = lambda seq: {"seq": seq, "type": "thread/compacted", "data": {}}
         self.bb.logs = [compacted(1), compacted(2)]
@@ -611,19 +611,19 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(self.bb.tells), 1)
         self.assertIn("re-read bb-steward's SKILL.md", self.bb.tells[0][1])
         self.assertNotIn("Tell the user", self.bb.tells[0][1])
-        self.bb.logs += [compacted(i) for i in range(4, 9)]
+        self.bb.logs.append(compacted(4))
         self.tick(NOW + 180)
-        self.assertIn("compacted 8 times", self.bb.tells[-1][1])
+        self.assertIn("compacted 4 times", self.bb.tells[-1][1])
         self.assertIn("Tell the user", self.bb.tells[-1][1])
-        self.bb.logs += [compacted(i) for i in range(9, 12)]
+        self.bb.logs.append(compacted(5))
         self.tick(NOW + 240)
-        self.assertNotIn("Tell the user", self.bb.tells[-1][1])  # after a reminder, wait 4 more
-        self.bb.logs.append(compacted(12))
+        self.assertNotIn("Tell the user", self.bb.tells[-1][1])  # after a reminder, wait 2 more
+        self.bb.logs.append(compacted(6))
         self.tick(NOW + 300)
-        self.assertIn("compacted 12 times", self.bb.tells[-1][1])
+        self.assertIn("compacted 6 times", self.bb.tells[-1][1])
         self.assertIn("suggest a new thread take over", self.report(NOW + 300))
         res = watch.summary(self.state, watch.read_events(self.state_path), NOW + 300, 7)
-        self.assertEqual(res["stewards"][TID]["compactions"], 10)
+        self.assertEqual(res["stewards"][TID]["compactions"], 4)
         self.assertIn("long_lived_steward", [h["hook"] for h in res["hooks"]])
 
     def test_old_registration_is_rescanned_once_and_long_lived_steward_is_flagged(self):

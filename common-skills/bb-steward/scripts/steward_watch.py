@@ -9,7 +9,7 @@ For each registered steward:
   session transcript; the first value is the baseline, each new deviation is reported once, a return to the
   baseline is only logged.
 - The same scan counts context compactions: after a compaction the skill body is gone from context, so every new
-  compaction asks the steward to re-read the rules, workbook and requirement ledger; at 8 in total (then every 4
+  compaction asks the steward to re-read the rules, workbook and requirement ledger; at 4 in total (then every 2
   more) the steward is asked to tell the user to switch stewards. The count follows the thread; a successor
   thread starts from 0.
 - Running, queued messages, pending interaction or background activity: skip reconciliation and retries.
@@ -83,8 +83,8 @@ SUMMARY_LOW_RESOLVE_SHARE = 0.5
 SUMMARY_MIN_NUDGES = 3
 SUMMARY_FREQUENT_OUTAGES = 3
 LOG_UNREADABLE = "BB model log unreadable"
-HANDOVER_COMPACTIONS = 8
-HANDOVER_REPEAT_COMPACTIONS = 4
+HANDOVER_COMPACTIONS = 4
+HANDOVER_REPEAT_COMPACTIONS = 2
 LONG_LIVED_HOURS = 12
 LONG_LIVED_REPEAT_HOURS = 24
 LEDGER_STALE_MESSAGES = 5
