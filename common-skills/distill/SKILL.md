@@ -1,6 +1,6 @@
 ---
 name: distill
-description: Review the current conversation as a harness and project-knowledge retrospective, with an explicit audit of repository Skills and AGENTS.md instructions, then prune or strengthen the surfaces that shape future human and agent work. Use only when a user explicitly invokes $distill after substantial agent work, debugging, retries, user corrections, or skill execution.
+description: 复盘 (retrospective) of the current conversation as a harness and project-knowledge review, with an explicit audit of repository Skills and AGENTS.md instructions, then prune or strengthen the surfaces that shape future human and agent work. Use only when a user explicitly invokes $distill after substantial agent work, debugging, retries, user corrections, or skill execution.
 disable-model-invocation: true
 triggers:
   - user
