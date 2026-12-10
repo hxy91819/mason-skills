@@ -232,19 +232,30 @@ errors and statistics.
    notification stays retired, and re-registers only when the user explicitly resumes that goal. Otherwise register
    the watchdog (see "Watchdog"); a non-empty `handovers` in its output means you have taken over another thread —
    complete it per "Takeover".
-4. When the `init` or `register` output carries `next`, follow it once the steps above and any takeover backfill
-   are done: a new steward aligns its understanding with the user through `$grilling` before it dispatches,
-   because a steward that misreads the goal misdirects everything it dispatches afterwards.
+4. When the `init` output carries `next`, follow it once the steps above are done: a new-goal steward aligns its
+   understanding with the user through `$grilling` before it dispatches, because a steward that misreads the goal
+   misdirects everything it dispatches afterwards. A successor taking over an existing workbook skips `$grilling` and
+   keeps driving once takeover backfill is complete.
 
 ## Takeover
 
-After a session fault, model downgrade or too many compactions, the user opens a new thread for you to take over the
-same goal, or asks the old steward to open its successor: that is the same `spawn` command with `--successor` and
-no `--move`, which sends `/bb-steward take over @thread:<old steward>` with the workbook path and a brief of
-what the books do not yet hold. Registering the watchdog completes the hand-over: the watchdog switches this workbook's registration to
-you, moves the old steward's running, just-finished and `in progress`-referenced child threads under you, cancels the old
-thread's queued automatic retries, and tells the old thread to stop. If the registration output `handovers` shows a
-failed step, complete it manually.
+After a session fault, model downgrade or reaching the watchdog's compaction threshold, the steward hands over to a
+same-model successor (or the user opens a new thread directly). Threshold handover is pre-authorized — do not pause to
+ask the user for permission to rotate:
+
+- First bring the workbook and requirement ledger up to date and commit them, since they are all a successor can take
+  over from.
+- Check timing: if an active release/cutover window is running or external countdown scripts hardcode this thread ID
+  in their script/env, schedule the rotation on the route right after that window closes (`← after <window>`) and update
+  any custom script IDs when rotating; otherwise run `python3 scripts/steward_watch.py spawn --goal '<goal>' --successor`
+  (no `--move`) immediately, passing a brief of transient context not yet in the books, and leave a one-line pointer to
+  `@thread:<new steward>` in this thread.
+
+`spawn --successor` sends `/bb-steward take over @thread:<old steward>` with the workbook path and brief. Registering
+the watchdog completes the hand-over: the watchdog switches this workbook's registration to you, moves the old
+steward's running, just-finished and `in progress`-referenced child threads under you, retargets enabled
+`--target-thread <old>` automations to you, cancels the old thread's queued automatic retries, and tells the old thread
+to stop. If the registration output `handovers` shows a failed step, complete it manually.
 
 You can only take over through the workbook and ledger; what the old steward didn't record will not appear on its
 own. Backfill the books first, then drive forward:
@@ -427,15 +438,15 @@ The watchdog does the following; throttling and escalation rules are in the scri
   batch of messages and the ledger has not been updated, it nudges under the same reconciliation rules.
 - When the steward's model changes (the model or reasoning level BB requested, or the model Claude Code actually
   replied with), it reminds once.
-- After every context compaction it nudges the steward to re-read the rules; when compactions accumulate to a
-  threshold, it asks the steward to suggest the user switch stewards.
+- After every context compaction it nudges the steward to re-read the rules; when compactions accumulate to the
+  handover threshold, it instructs the steward to rotate autonomously via `spawn --successor` at the next safe point.
 - When a child thread on an `in progress` line was created 12 hours ago or more, it lists the thread to the
   steward once, then every 24 hours while it stays on the line; see "Fresh thread for the next task".
 
-On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation"); no reply to
-it is needed. When the message asks you to tell the user (model changed, the same problem nudged twice, recovery after
-a long interruption, compaction count reached threshold), state the change or problem and its impact in this turn's
-reply; when the model changed, offer options: switch back to the original model, or open a new thread to take over.
+On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation", or
+threshold rotation per "Takeover"); no reply to it is needed. When the message asks you to tell the user (model changed,
+the same problem nudged twice, recovery after a long interruption), state the change or problem and its impact in this
+turn's reply; when the model changed, offer options: switch back to the original model, or open a new thread to take over.
 
 ## Review
 

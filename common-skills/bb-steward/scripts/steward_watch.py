@@ -10,8 +10,8 @@ For each registered steward:
   baseline is only logged.
 - The same scan counts context compactions: after a compaction the skill body is gone from context, so every new
   compaction asks the steward to re-read the rules, workbook and requirement ledger; at 4 in total (then every 2
-  more) the steward is asked to tell the user to switch stewards. The count follows the thread; a successor
-  thread starts from 0.
+  more) the steward is instructed to open a same-model successor (`spawn --successor`) autonomously at the next safe
+  point. The count follows the thread; a successor thread starts from 0.
 - Running, queued messages, pending interaction or background activity: skip reconciliation and retries.
 - During reconciliation, child threads on "in progress" route lines that were created 12 hours ago or more are
   listed to the steward once, and again every 24 hours while they stay on the line: a long session carries stale
@@ -189,6 +189,15 @@ class Bb:
     def automation_update_script(self, automation_id, project, script):
         self._run(["automation", "update", automation_id, "--project", project, "--script", script,
                    "--interpreter", "bash", "--timeout", AUTOMATION_TIMEOUT_MS])
+
+    def targeted_automations(self, thread):
+        data = self._run(["automation", "list", "--target-thread", thread])
+        if isinstance(data, dict):
+            data = data.get("automations", [])
+        return data if isinstance(data, list) else []
+
+    def retarget_automation(self, automation_id, project, thread):
+        self._run(["automation", "update", automation_id, "--project", project, "--target-thread", thread])
 
 
 # ---------- State and events ----------
@@ -612,9 +621,12 @@ class Checker:
         if handover_due:
             record["handover_notified"] = count
             parts.append(f"This session has been compacted {count} times; the rules survive only as layered "
-                         "paraphrase and more gets lost each time. Tell the user in this turn's reply: suggest opening a "
-                         "same-model thread to take over (bb-steward \"Takeover\"), and first bring the requirement "
-                         "ledger and workbook up to date, since they are all a new steward can take over from. ")
+                         "paraphrase and more gets lost each time. Handover is pre-authorized without asking the user: "
+                         "first bring the requirement ledger and workbook up to date; if an active release/cutover "
+                         "window or external script hardcoding this thread ID blocks immediate rotation, schedule the "
+                         "handover on the route right after that window closes, otherwise run "
+                         "`python3 scripts/steward_watch.py spawn --goal '<goal>' --successor` now (bb-steward "
+                         "\"Takeover\") and post a one-line `@thread:<new>` pointer here. ")
         self.persist()
         note = event(self.now, tid, "compaction", count=count, new=max(fresh, 0), handover=handover_due)
         if not self.dry_run:
@@ -912,6 +924,11 @@ def handover(bb, old, new, entry, now, old_entry=None):
         if child["id"] != new and not child["archived"] and (
                 child["id"] in referenced or sw.thread_state(child, now, sw.DEFAULT_GRACE_MINUTES * 60) in ("alive", "recent")):
             attempt("reparent:" + child["id"], lambda child=child: bb.reparent(child["id"], new))
+    autos = attempt("targeted_automations", lambda: bb.targeted_automations(old)) or []
+    for auto in autos:
+        if isinstance(auto, dict) and auto.get("enabled") and auto.get("id") and auto.get("projectId"):
+            aid, pid = auto["id"], auto["projectId"]
+            attempt("retarget_automation:" + aid, lambda aid=aid, pid=pid: bb.retarget_automation(aid, pid, new))
     attempt("cancel_retry", lambda: bb.cancel_retry(old))
     if old in infos and not infos[old]["archived"]:
         attempt("notify", lambda: bb.tell(old, f"{HANDOVER_TAG} @thread:{new} has taken over. Stop dispatching and "
@@ -1130,7 +1147,7 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
         state["pending_plugin_unregistrations"].remove(thread)
     title_result = mark_thread_title(bb, thread)
     return {"thread": thread, **entry, "automation": automation, "handovers": handovers,
-            "plugin": plugin_result, "title": title_result, **({"next": sw.ALIGN_NOTE} if handovers else {})}
+            "plugin": plugin_result, "title": title_result}
 
 
 def spawn_steward(state, bb, thread, goal, brief, moves=(), successor=False, provider=None, model=None,

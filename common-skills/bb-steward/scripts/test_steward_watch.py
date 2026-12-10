@@ -59,6 +59,8 @@ class FakeBb:
         self.log_calls = []
         self.plugin_calls = []
         self.spawned = []
+        self.target_automations = {}
+        self.retargeted = []
 
     def steward(self, command, **values):
         self.plugin_calls.append((command, values))
@@ -114,6 +116,12 @@ class FakeBb:
     def automation_update_script(self, automation_id, project, script):
         self.automations[automation_id]["execution"]["script"] = script
         self.updated.append(automation_id)
+
+    def targeted_automations(self, thread):
+        return list(self.target_automations.get(thread, []))
+
+    def retarget_automation(self, automation_id, project, thread):
+        self.retargeted.append((automation_id, project, thread))
 
 
 class WatchTests(unittest.TestCase):
@@ -610,14 +618,15 @@ class WatchTests(unittest.TestCase):
         self.tick(NOW + 120)
         self.assertEqual(len(self.bb.tells), 1)
         self.assertIn("re-read bb-steward's SKILL.md", self.bb.tells[0][1])
-        self.assertNotIn("Tell the user", self.bb.tells[0][1])
+        self.assertNotIn("spawn --goal", self.bb.tells[0][1])
         self.bb.logs.append(compacted(4))
         self.tick(NOW + 180)
         self.assertIn("compacted 4 times", self.bb.tells[-1][1])
-        self.assertIn("Tell the user", self.bb.tells[-1][1])
+        self.assertIn("Handover is pre-authorized", self.bb.tells[-1][1])
+        self.assertIn("spawn --goal", self.bb.tells[-1][1])
         self.bb.logs.append(compacted(5))
         self.tick(NOW + 240)
-        self.assertNotIn("Tell the user", self.bb.tells[-1][1])  # after a reminder, wait 2 more
+        self.assertNotIn("spawn --goal", self.bb.tells[-1][1])  # after a reminder, wait 2 more
         self.bb.logs.append(compacted(6))
         self.tick(NOW + 300)
         self.assertIn("compacted 6 times", self.bb.tells[-1][1])
@@ -906,13 +915,22 @@ class WatchTests(unittest.TestCase):
         with mock.patch.object(watch.Bb, "_run", return_value={}), self.assertRaises(watch.WatchError):
             bb.spawn("hello", project="proj_x")
 
-    def test_only_a_takeover_registration_asks_the_new_steward_to_align(self):
+    def test_takeover_registration_skips_grilling_and_retargets_enabled_automations(self):
         own = watch.register(self.state, self.bb, TID, str(self.workbook), manage_automation=False, state_path=self.state_path)
         self.assertNotIn("next", own)
+        self.bb.target_automations[TID] = [
+            {"id": "auto_live1", "projectId": "proj_x", "enabled": True},
+            {"id": "auto_dead1", "projectId": "proj_x", "enabled": False},
+        ]
         self.bb.set("thr_new00001")
         taken = watch.register(self.state, self.bb, "thr_new00001", str(self.workbook), manage_automation=False,
                                state_path=self.state_path)
-        self.assertIn("$grilling", taken["next"])
+        self.assertNotIn("next", taken)
+        self.assertEqual(self.bb.retargeted, [("auto_live1", "proj_x", "thr_new00001")])
+        steps = {s["step"]: s["ok"] for s in taken["handovers"][0]["steps"]}
+        self.assertTrue(steps["targeted_automations"])
+        self.assertTrue(steps["retarget_automation:auto_live1"])
+        self.assertNotIn("retarget_automation:auto_dead1", steps)
 
 
 class CliTests(unittest.TestCase):
