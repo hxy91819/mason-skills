@@ -1547,6 +1547,51 @@ environments:
                                                    'redispatched': 1, 'with_followups': 0, 'followups': 0})
         self.assertNotIn('one more fix needed', self.ledger.read_text() if self.ledger.exists() else '')
 
+    def test_followups_filters_automated_user_messages_and_batches_parent_lookup(self):
+        events = [
+            {'ts': 190000 + i, 'event': 'dispatch', 'thread': f'thr_{i}', 'parent_thread': 'thr_ledger_parent',
+             'difficulty': 'simple', 'agent': 'a', 'model': 'm'}
+            for i in range(205)
+        ]
+        m.events_path(self.ledger).write_text(''.join(json.dumps(e) + '\n' for e in events))
+
+        def req(seq, initiator, text, sender=None):
+            return {'seq': seq, 'type': 'client/turn/requested',
+                    'data': {'initiator': initiator, 'senderThreadId': sender, 'input': [{'type': 'text', 'text': text}]}}
+
+        log_0 = [
+            req(1, 'user', 'initial task'),
+            {'seq': 2, 'type': 'turn/completed', 'data': {'status': 'completed'}},
+            req(3, 'user', '【MR !10885 CI】已完成 / 条件已满足\n后续目标: 合并'),
+            req(4, 'user', 'MR !10885 (fix)\nCI 检查已全部通过。\n后续目标: 通知管家'),
+            req(5, 'user', '[bb automation due:auto_1] check status'),
+            req(6, 'user', '{"event":"done"}'),
+            req(7, 'user', '上次执行因 BB 服务升级中断。[upgrade-resume:abc]'),
+            req(8, 'user', 'real human followup'),
+            req(9, 'agent', 'parent nudge', 'thr_ledger_parent'),
+        ]
+        list_calls = []
+
+        def call(*argv):
+            if argv[:2] == ('thread', 'list'):
+                list_calls.append(argv)
+                # Return metadata only for thr_1 to verify ledger parent_thread fallback for thr_0
+                return [{'id': 'thr_1', 'parentThreadId': 'thr_api_parent', 'title': 'T1'}]
+            if argv[:2] == ('thread', 'log'):
+                return log_0 if argv[2] == 'thr_0' else []
+            raise AssertionError(argv)
+
+        args = m.parser().parse_args(['--ledger', str(self.ledger), '--followups', '--days', '1'])
+        result = m.followups_command(args, call=call, now=200000)
+        # 205 threads must be queried in 2 batches (200 + 5) using --thread
+        self.assertEqual(len(list_calls), 2)
+        self.assertEqual(list_calls[0].count('--thread'), 200)
+        self.assertEqual(list_calls[1].count('--thread'), 5)
+        rows = {r['thread']: r for r in result['rows']}
+        self.assertEqual(rows['thr_0']['parent'], 'thr_ledger_parent')
+        self.assertEqual(rows['thr_1']['parent'], 'thr_api_parent')
+        self.assertEqual([(f['seq'], f['from']) for f in rows['thr_0']['followups']], [(8, 'user'), (9, 'parent')])
+
     def test_resource_exhausted_skips_session_retry_and_cools_for_an_hour(self):
         """Incident: pi hit 429 RESOURCE_EXHAUSTED every time and provider-retry said no-rate-limit-state, yet it still retried after 1, 2, 4 minutes."""
         self.chain_config(['primary', 'specialist'])

@@ -81,6 +81,26 @@ OUTCOME_KEYS = ("spawned", "completed", "failed", "failed_quota", "failed_transi
 FAILED_OUTCOMES = ("failed", "failed_quota", "failed_transient", "failed_other")
 # In post-delivery messages these prefixes mark tool or system notices, not follow-ups from the parent or the user.
 NOTICE_PREFIXES = ("[bb_long_task]", "[bb system]")
+AUTO_USER_PREFIXES = (
+    "[bb_long_task]", "[bb system]", "[bb automation", "[bb-steward", "[bb message",
+    "[automation", "[Scheduled", "[upgrade-resume:", "【", "{",
+    "定时唤醒：", "后台只读监视", "上次执行因 BB 服务升级中断",
+)
+AUTO_USER_CONTAINS = (
+    "\n后续目标:", "CI 检查已全部通过", "CI 检查未通过", "CI 守望", "已停止轮询", "[upgrade-resume:",
+)
+
+
+def is_automated_user_message(text):
+    """Identify automation/watch notifications injected as initiator='user' so they are not counted as human follow-ups."""
+    stripped = (text or "").lstrip()
+    if not stripped:
+        return False
+    if stripped.startswith(AUTO_USER_PREFIXES):
+        return True
+    if stripped.startswith("[") and "]" in stripped[:48]:
+        return True
+    return any(marker in stripped for marker in AUTO_USER_CONTAINS)
 FOLLOWUP_TEXT_MAX_CHARS = 600
 BACKOFF_BASE_SECONDS = 15 * 60
 # Without a reset window, quota cooldowns start at 1 hour and double; a later known subscription reset extends them to that moment.
@@ -1066,13 +1086,22 @@ def followups_command(args, call=bb, now=None):
             redispatched.setdefault(event["escalated_from"], []).append(event.get("thread"))
         if int(event.get("ts") or 0) >= since:
             dispatched[event.get("thread")] = event
-    threads = call("thread", "list", "--include-hidden", "--include-archived")
-    if not isinstance(threads, list):
-        raise DispatchError("bb thread list returned an unknown format")
+    # Fetch thread metadata in batches of 200 via --thread so results are not truncated by bb thread list's default limit=200.
+    thread_ids = list(dispatched.keys())
+    threads = []
+    for idx in range(0, len(thread_ids), 200):
+        batch_args = []
+        for tid in thread_ids[idx:idx + 200]:
+            batch_args.extend(["--thread", tid])
+        batch = call("thread", "list", "--include-hidden", "--include-archived", *batch_args)
+        if not isinstance(batch, list):
+            raise DispatchError("bb thread list returned an unknown format")
+        threads.extend(batch)
     parents = {t.get("id"): t.get("parentThreadId") for t in threads if isinstance(t, dict)}
     titles = {t.get("id"): t.get("title") for t in threads if isinstance(t, dict)}
     rows, unreadable = [], []
     for thread_id, event in sorted(dispatched.items(), key=lambda kv: kv[1].get("ts") or 0):
+        parent_id = parents.get(thread_id) or event.get("parent_thread")
         try:
             log = call("thread", "log", thread_id, "--all")
         except DispatchError:
@@ -1089,11 +1118,14 @@ def followups_command(args, call=bb, now=None):
             elif kind == "client/turn/requested" and delivered:
                 initiator = data.get("initiator")
                 text = "".join(part.get("text", "") for part in data.get("input") or [] if isinstance(part, dict))
-                from_parent = initiator == "agent" and data.get("senderThreadId") == parents.get(thread_id)
-                if (from_parent or initiator == "user") and not text.lstrip().startswith(NOTICE_PREFIXES):
-                    followups.append({"seq": item.get("seq"), "from": "parent" if from_parent else "user",
+                from_parent = initiator == "agent" and parent_id is not None and data.get("senderThreadId") == parent_id
+                if from_parent and not text.lstrip().startswith(NOTICE_PREFIXES):
+                    followups.append({"seq": item.get("seq"), "from": "parent",
                                       "text": text.strip()[:FOLLOWUP_TEXT_MAX_CHARS]})
-        rows.append({"thread": thread_id, "title": titles.get(thread_id), "parent": parents.get(thread_id),
+                elif initiator == "user" and not is_automated_user_message(text):
+                    followups.append({"seq": item.get("seq"), "from": "user",
+                                      "text": text.strip()[:FOLLOWUP_TEXT_MAX_CHARS]})
+        rows.append({"thread": thread_id, "title": titles.get(thread_id), "parent": parent_id,
                      "delivered": delivered, "stopped_before_delivery": stopped,
                      "redispatched_as": redispatched.get(thread_id, []),
                      **{k: event.get(k) for k in ("difficulty", "agent", "model")}, "followups": followups})
