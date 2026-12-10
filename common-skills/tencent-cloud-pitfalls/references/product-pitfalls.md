@@ -9,6 +9,8 @@
 - **删掉集群后，网段要等一会儿才能复用。** 立即复用会报 `CidrConflictWithOtherCluster`，等约 10 分钟。各地域、各对端的网段要统一登记并查重。
 - **`onlyNominatedEniSubnets` 对已挂 ENI 的节点不生效。** 它用来限定 ENI 从哪些子网分配地址。要让某个子网专供一类 Pod，还得加准入策略，禁止其他 Pod 申请该子网；安全组也只放行这个子网。
 - **改网络插件配置（`UpdateAddon`）先用 DryRun 跑一遍。**
+- **TKE 集群内访问同地域 COS 会经 VPC DNS 解析到 `169.254.0.47`。** 带严格出网 `NetworkPolicy` 的工作负载须显式放行 `169.254.0.47/32:443`，否则同地域 COS 访问会被拦截。
+- **TKE 集群内 `kubernetes` Service 后端地址不一定在 `443`/`6443`。** 部分托管集群的 API Server 真实 Endpoint 落在 `169.254.x.x:<非标端口>`，给需要调 K8s API 的 Pod/Job 写出网 `NetworkPolicy` 前先查 `kubectl get endpoints kubernetes`。
 
 ## TKE 里的 DNS
 
@@ -52,6 +54,8 @@
 - **条件键 `cos:prefix` 的值要 URL 编码**，`/` 写成 `%2F`。不编码时，策略回读看起来正常，按前缀列举却一直 403。
 - **回读策略时比较原始 JSON。** 回读工具如果把 `%2F` 解码回去，会报出假的不一致。
 - **改完策略，用真实请求分别验证放行和拒绝两种情况。**
+- **版本化 COS 桶批量删除存在单次约 50 条的静默截断，且先删新版会暴露历史版本。** 清空版本化桶（如 IaC state 桶）须循环列举所有版本与删除标记直到 0 条，并避免先删当前版本而留下历史 checkpoint。
+- **COS 对象 `ETag` 是 MD5（单段上传），不是 SHA-256。** 做强内容完整性校验或内容寻址去重时须在服务端/解包端自行计算 SHA-256。
 
 ## TAT（自动化助手）
 
@@ -86,12 +90,14 @@
 - **子域的解析区要建在父域所在的账号。** 在别的账号建会报 `InvalidParameter.QuhuiTxtRecordWait`。
 - **`TransferSubDomain` 默认为 true，会把父域已有的子域记录迁走。** 显式设成 false，只委派真正需要的子域，例如 ACME 验证用的那个。
 - **购买接口报 `UnknowError`，实际可能已经扣款**，而且不一定享受官网活动价。用稳定的 ClientToken。失败后按订单、套餐、域名三方对账，不要再买一次；活动网页价不能代替 API 实付。付款成功后还要 enable。权威返回 SOA REFUSED 是未启用，不是传播延迟。
+- **Private DNS 非标准私有后缀（如 `.internal`）在测试账号配额极紧。** 易触发 `LimitExceeded.TldOutOfLimit` 中断 apply；新建私有解析域优先使用标准后缀或已登记域名，开工前先查账号已有私有域数量。
 
 ## 删除回读
 
 - **按依赖倒序删，确认子资源真的消失后再删父资源。** 先删了父网络，集群会卡在 Creating，普通删除和保留删除都报 `ResourceUnavailable.ClusterState`，只能提工单处理。
 - `DeleteVpc` 要等关联资源异步释放完。
-- **同一个“不存在”在不同 API 上长得不一样。** VPC `DescribeSecurityGroups`（2017-03-12）对已删除的精确 ID 返回 `ResourceNotFound`，不是 `TotalCount=0`。已经确认删除成功的请求不要重放。权限拒绝和参数错误也不能当成不存在。每个删除动作单独写明终态是空列表、明确的 NotFound，还是异步任务完成。不要把这一次的读回形状套到没有核过的 API。
+- **同一个“不存在”在不同 API 上长得不一样。** VPC `DescribeSecurityGroups`（2017-03-12）对已删除的精确 ID 返回 `ResourceNotFound`，不是 `TotalCount=0`；SCF 命名空间/函数回读可返 `ResourceNotFound.Namespace`；CynosDB 集群回读可返 `ClusterNotFoundError`。已经确认删除成功的请求不要重放。权限拒绝和参数错误也不能当成不存在。每个删除动作单独写明终态是空列表、明确的 NotFound，还是异步任务完成。不要把这一次的读回形状套到没有核过的 API。
+- **删前前置停用与非空保护**：SSM Secret 须先 `DisableSecret` 再删；装有防误删 Gatekeeper 约束的 TKE 集群禁止直接删非空 Namespace，须先清空 Pod 再删 Namespace。
 
 ## 单账号放多个业务时的 CAM
 
@@ -120,6 +126,9 @@
 - DryRun 通过不代表能真正下单，下单还要 `finance:trade` 权限。
 - Ubuntu 24.04 镜像不能用在 S2 机型上。
 - **中国大陆的域名要先备案。** 未备案的域名不论用什么端口、HTTP 还是 HTTPS，访问都会被拦截。控制台显示"正常"只代表注册和实名已完成，是否备案要另用备案状态接口查。
+- **PrivateLink `EndPointOwner` 返回的是云账号 APPID，不是主账号 UIN。** 校验跨账号白名单或终端节点归属前先按 APPID 映射，不要直接拿 UIN 字符串比对。
+- **EdgeOne 标准加速区域 `Area` 只有 `mainland` / `overseas` / `global` 三档，无法自助单独剔除欧洲 PoP。** 对有严格欧洲连接点合规限制的产品，不能假设开启 `overseas` 后可手工关掉欧洲节点。
+- **云拨测 CAT 的 POST 写接口任务须显式传 `contentType=2`（JSON/文本）。** 默认 `contentType=4` 会发送空 multipart 载荷触发目标服务 `400`。
 
 ## CAM 写请求的类型
 
