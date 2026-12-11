@@ -4,4 +4,4 @@ interface:
   default_prompt: "Use $playwright-demo-video to record a narrated, subtitled Playwright walkthrough video of this workflow."
 
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true

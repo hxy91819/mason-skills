@@ -1,14 +1,11 @@
 ---
 name: playwright-demo-video
-description: 手动启动的 Playwright 验收与演示视频录制流水线：带虚拟光标与点击波纹、可视化文件上传、自动裁剪等待时间、TTS 旁白字幕与双端手机框合成。
-disable-model-invocation: true
-triggers:
-  - user
+description: Playwright 演示视频录制流水线：虚拟光标与点击波纹、可视化上传、自动裁剪等待、TTS 旁白字幕与双端手机框合成。用户明确要求录制演示或验收视频（如「录个视频给我看效果」「录一段前后对比视频」）时使用。只要截图、GIF、e2e 失败录屏或 trace 排错时不触发。
 ---
 
 # Playwright 验收与演示视频录制
 
-仅在用户显式调用 `$playwright-demo-video` 时使用。用确定性 Playwright 脚本录制真实系统操作，配合虚拟光标、TTS 配音、样式化字幕与 ffmpeg 自动剪辑，产出适合发版前视觉验收或客户演示的 16:9 HD MP4。
+用确定性 Playwright 脚本录制真实系统操作，配合虚拟光标、TTS 配音、样式化字幕与 ffmpeg 自动剪辑，产出适合发版前视觉验收或客户演示的 16:9 HD MP4。
 
 核心分工：**大模型负责编写分镜与脚本，Playwright 负责确定性点击与录屏**（零推理等待、可重复出片）。
 
