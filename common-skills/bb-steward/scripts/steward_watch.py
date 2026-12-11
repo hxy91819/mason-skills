@@ -27,6 +27,11 @@ For each registered steward:
 - Reconciliation also checks the requirement ledger: when the user sent 5 messages, the earliest over 3 hours ago,
   and the ledger has not been updated since, the same nudge rules apply. Local workbooks use the ledger file's
   modification time, Git-ref mode its last commit time on that branch; history logs and missing entries are skipped.
+- When an idle steward has unfinished Route rows and no descendant thread has been working for 2 hours, remind
+  it to review each row and dispatch work that can move now. Descendants at any depth count when running, queued
+  or doing background work. The window starts with the first eligible check and accounts for recent descendant
+  activity. The reminder shares the 2-hour nudge interval, repeats without a cap, and is counted separately in
+  report and summary. Skip it when all unfinished rows are waiting on user: another wake cannot unblock them.
 
 Usage:
   steward_watch.py register --workbook <path> [--ref origin/main] [--name <short name>] [--thread thr_x] [--project proj_x]
@@ -74,6 +79,7 @@ AUTOMATION_CRON = "25,55 * * * *"
 AUTOMATION_TIMEOUT_MS = "300000"
 SETTLE_MINUTES = 10
 MIN_NUDGE_INTERVAL_MINUTES = 120
+IDLE_ROUTE_MINUTES = 120
 MAX_NUDGES_PER_PROBLEM = 2
 RETRY_WAIT_MINUTES = (0, 30, 60, 120, 240, 240)
 ESCALATE_OUTAGE_MINUTES = 60
@@ -137,6 +143,12 @@ class Bb:
             return sw.bb_thread_list("--parent-thread", parent, *(["--include-hidden"] if include_hidden else []))
         except RuntimeError as exc:
             raise WatchError(str(exc)) from exc
+
+    def thread_tree(self):
+        children = defaultdict(list)
+        for info in sw.bb_thread_list("--include-hidden", "--include-archived"):
+            children[info["parent"]].append(info)
+        return children
 
     def tell(self, thread, message):
         self._run(["thread", "tell", thread, "--message-file", "-", "--mode", "queue"], stdin=message)
@@ -511,6 +523,7 @@ class Checker:
         self.now = now
         self.dry_run = dry_run
         self.events = []
+        self.thread_tree = None
 
     def persist(self):
         """Persist before side effects (tell/retry): even if the process dies after sending, the next run will not
@@ -529,9 +542,11 @@ class Checker:
         busy = (info["status"] not in sw.SETTLED_STATUSES or info["queued"]
                 or info["interaction"] or info["background"])
         if busy:
+            entry.pop("idle_route_since", None)
             self.events.append(event(self.now, tid, "check", result="busy"))
             return {"result": "busy"}
         if info["status"] == "error":
+            entry.pop("idle_route_since", None)
             return self.handle_failure(tid, entry, info, name)
         if entry.get("outage"):
             return self.handle_recovery(tid, entry, name)
@@ -722,13 +737,64 @@ class Checker:
                 "report": f"{name}: recovered from failed turns (about {minutes} min), "
                           + ("reminded to check notifications from the outage" if ok else "reminder failed to send")}
 
+    def check_idle_route(self, tid, entry, rows):
+        if not rows or all(state == sw.STATE_WAITING_USER for _, _, state in rows):
+            entry.pop("idle_route_since", None)
+            return None
+
+        if self.thread_tree is None:
+            self.thread_tree = self.bb.thread_tree()
+        stack = list(self.thread_tree.get(tid, ()))
+        seen = {tid}
+        since = entry.get("idle_route_since", self.now)
+        while stack:
+            info = stack.pop()
+            child = info["id"]
+            if child in seen:
+                continue
+            seen.add(child)
+            stack.extend(self.thread_tree.get(child, ()))
+            if info["archived"]:
+                continue
+            if info["status"] not in sw.SETTLED_STATUSES or info["queued"] or info["background"]:
+                entry.pop("idle_route_since", None)
+                return None
+            # A descendant can start and finish between scans.
+            since = max(since, min(self.now, info["updated_at"]))
+        entry["idle_route_since"] = since
+
+        last = entry.get("last_nudge")
+        if (self.now - since < IDLE_ROUTE_MINUTES * 60
+                or (last is not None and self.now - last < MIN_NUDGE_INTERVAL_MINUTES * 60)):
+            return None
+
+        entry["last_nudge"] = self.now
+        self.persist()
+        note = event(self.now, tid, "idle_route", count=len(rows))
+        if not self.dry_run:
+            listed = "\n".join(f"- {label} ← {marker}" for label, marker, _ in rows)
+            try:
+                self.bb.tell(tid, f"{TAG} No descendant thread has been working for at least 2 hours, and the "
+                             "Route still has unfinished rows. Review each row now: dispatch anything that can "
+                             "move immediately. For work that still needs to wait, check whether the reason "
+                             "still holds and whether it can start sooner. No reply to the watchdog needed.\n"
+                             + listed)
+                note["ok"] = True
+            except WatchError as exc:
+                note.update(ok=False, detail=str(exc)[:200])
+        self.events.append(note)
+        return (f"idle Route reminder ({len(rows)} unfinished rows)"
+                + (", send failed" if note.get("ok") is False else ""))
+
     def reconcile(self, tid, entry, name):
+        rows = []
         try:
             text, sha = read_source(entry)
         except Exception as exc:
             problems = [{"kind": "workbook_unreadable", "severity": "nudge", "line": None, "label": "Workbook",
                          "detail": f"cannot read the workbook; re-register if its path changed: {str(exc)[:160]}"}]
         else:
+            rows = sw.unfinished_route_rows(text, datetime.fromtimestamp(self.now))
             ids = sw.reconcile_workbook(text, now=datetime.fromtimestamp(self.now))["referenced_threads"]
             threads = self.bb.threads(ids) if ids else {}
             try:
@@ -749,6 +815,18 @@ class Checker:
             if stale:
                 problems.append(stale)
 
+        outcome = self.nudge_problems(tid, entry, name, problems)
+        try:
+            reminder = self.check_idle_route(tid, entry, rows)
+        except Exception as exc:
+            entry.pop("idle_route_since", None)
+            self.events.append(event(self.now, tid, "warning", source="idle_route", detail=str(exc)[:200]))
+        else:
+            if reminder:
+                outcome["report"] = "; ".join(filter(None, (outcome.get("report"), f"{name}: {reminder}")))
+        return outcome
+
+    def nudge_problems(self, tid, entry, name, problems):
         urgent = {problem_key(p): p for p in problems if p["severity"] == "nudge"}
         tracked = entry.setdefault("problems", {})
         pending = entry.pop("pending_nudge", None)
@@ -827,6 +905,7 @@ def run(state, state_path, bb, now=None, dry_run=False):
             try:
                 outcome = checker.check(tid, entry, infos.get(tid))
             except Exception as exc:
+                entry.pop("idle_route_since", None)
                 checker.events.append(event(now, tid, "error", detail=str(exc)[:300]))
                 outcome = {"result": "error", "report": f"{entry.get('name') or tid}: check failed: {str(exc)[:200]}"}
             if outcome.get("remove"):
@@ -1124,7 +1203,9 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
     elif not olds and not workbook.is_file():
         raise WatchError(f"Workbook not found: {workbook}; pass --ref when the remote branch is the source of truth")
     entry["name"] = name if name is not None else inherited.get("name") or (Path(identity[0]).name if identity[0] else workbook.stem)
-    runtime = {k: previous[k] for k in ("problems", "last_nudge", "pending_nudge", "outage", "models", "model_observation", "compaction", "long_lived") if k in previous}
+    runtime = {k: previous[k] for k in ("problems", "last_nudge", "pending_nudge", "outage", "models",
+                                       "model_observation", "compaction", "long_lived", "idle_route_since")
+               if k in previous}
     state.get("retired", {}).pop(thread, None)
     state["stewards"][thread] = {**entry, **runtime}
     for old, old_entry in olds:
@@ -1267,6 +1348,9 @@ def report(state, events, now, since_minutes):
                 lines.append(f"  {hhmm(e['ts'])} long-lived child threads: "
                              + ", ".join(f"{t['id']} {t['hours']} h" for t in e.get("threads", []))
                              + (" (reminder failed to send)" if e.get("ok") is False else ""))
+            elif e["event"] == "idle_route":
+                lines.append(f"  {hhmm(e['ts'])} idle Route reminder: {e['count']} unfinished rows"
+                             + (" (reminder failed to send)" if e.get("ok") is False else ""))
         outage = entry.get("outage")
         if outage and outage.get("escalated"):
             attention.append(f"{name}: turns failing for {(now - outage['since']) / 60:.0f} min, watchdog retried {outage['retries']} times")
@@ -1286,6 +1370,7 @@ def report(state, events, now, since_minutes):
 
 
 COUNTED_EVENTS = {"retry": "retries", "outage": "outages", "escalate": "escalations",
+                  "idle_route": "idle_route_reminders",
                   "unregister": "unregistered", "error": "errors", "handover": "handovers", "model_change": "model_changes"}
 
 
@@ -1404,7 +1489,8 @@ def main(argv=None):
                               f"retries {s.get('retries', 0)}, outages {s.get('outages', 0)}, takeovers {s.get('handovers', 0)}, "
                               f"model changes {s.get('model_changes', 0)}, compactions {s.get('compactions', 0)}, "
                               f"long-lived child reminders {s.get('long_lived', 0)} "
-                              f"({s.get('long_lived_repeats', 0)} still on the line a day later)")
+                              f"({s.get('long_lived_repeats', 0)} still on the line a day later), "
+                              f"idle Route reminders {s.get('idle_route_reminders', 0)}")
                     for h in res["hooks"]:
                         print(f"review hook {h['hook']}: {h['detail']}")
             return 0

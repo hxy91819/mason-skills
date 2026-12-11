@@ -359,6 +359,19 @@ def parse_marker(body: str, now: datetime):
     return state, marker
 
 
+def unfinished_route_rows(text: str, now: datetime):
+    """Return (label, displayed marker, canonical state) for every unchecked Route row."""
+    rows = []
+    for _, raw in parse_workbook(text)["sections"].get(ROUTE, []):
+        match = CHECKBOX_RE.match(raw.strip())
+        if match and match[1] == " ":
+            body = strip_comments(match[2]).strip()
+            label, sep, marker = body.rpartition("←")
+            state, _ = parse_marker(body, now)
+            rows.append((label.strip() if sep else body, marker.strip() if sep and marker.strip() else "(no state)", state))
+    return rows
+
+
 def state_signature(body: str):
     """State signature: in progress / waiting on user compare the state only (a new thread ID is not a transition),
     scheduled compares the time, after compares the dependency."""

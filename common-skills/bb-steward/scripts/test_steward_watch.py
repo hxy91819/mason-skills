@@ -40,6 +40,10 @@ Updated: 2026-10-26
 """
 BROKEN = GOOD.replace("- [ ] Stage 1: layout cleanup ← waiting on user",
                       "- [ ] Stage 1: layout cleanup ← waiting on user\n- [ ] Stage 2: long-term plans")
+SCHEDULED = GOOD.replace("## Key decisions", """- [ ] Stage 2: long-term plans ← scheduled 2026-11-30 10:00 <!-- internal metadata -->
+- [x] Stage 3: completed
+
+## Key decisions""")
 
 
 class FakeBb:
@@ -77,6 +81,12 @@ class FakeBb:
 
     def children(self, parent, include_hidden=False):
         return self.kids.get(parent, [])
+
+    def thread_tree(self):
+        grouped = {}
+        for info in self.infos.values():
+            grouped.setdefault(info["parent"], []).append(info)
+        return grouped
 
     def tell(self, thread, message):
         if self.fail_tell:
@@ -232,10 +242,87 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(self.bb.tells), 2)
 
         self.tick(NOW + 5 * HOUR)
-        self.assertEqual(len(self.bb.tells), 2)
+        self.assertEqual(len(self.bb.tells), 3)  # The separate idle Route reminder can still wake the steward.
+        self.assertIn("No descendant thread", self.bb.tells[-1][1])
         text = self.report(NOW + 5 * HOUR)
         self.assertIn("Needs the user's attention", text)
         self.assertIn('"Stage 2" (no_state) nudged 2 times and still open', text)
+
+    def test_idle_route_repeats_beyond_two_and_reports_separately(self):
+        self.workbook.write_text(SCHEDULED)
+        self.tick(NOW)
+        self.state = watch.load_state(self.state_path)
+        self.tick(NOW + 2 * HOUR - 1)
+        self.assertFalse(self.bb.tells)
+        for hours in (2, 4, 6):
+            self.tick(NOW + hours * HOUR)
+            self.tick(NOW + (hours + 1) * HOUR)
+
+        self.assertEqual(len(self.bb.tells), 3)
+        for recipient, message in self.bb.tells:
+            self.assertEqual(recipient, TID)
+            self.assertIn("Stage 1: layout cleanup ← waiting on user", message)
+            self.assertIn("Stage 2: long-term plans ← scheduled 2026-11-30 10:00", message)
+            self.assertNotIn("internal metadata", message)
+            self.assertNotIn("Stage 3", message)
+        events = watch.read_events(self.state_path)
+        counts = watch.summary(self.state, events, NOW + 7 * HOUR, 7)["stewards"][TID]
+        self.assertEqual((counts["idle_route_reminders"], counts.get("nudges", 0)), (3, 0))
+        self.assertIn("idle Route reminder: 2 unfinished rows", self.report(NOW + 7 * HOUR))
+
+    def test_idle_route_is_silent_when_closed_or_waiting_only_on_user(self):
+        for text in (GOOD, GOOD.replace("- [ ]", "- [x]")):
+            self.workbook.write_text(text)
+            self.tick(NOW)
+            self.tick(NOW + 4 * HOUR)
+            self.assertFalse(self.bb.tells)
+
+    def test_idle_route_ignores_unrelated_work_but_detects_deep_descendants(self):
+        self.workbook.write_text(SCHEDULED)
+        self.bb.set("thr_unrelated", status="active")
+        self.bb.set("thr_child", parent=TID, archived=True)
+        for hours, flags in ((0, {"status": "active"}), (5, {"queued": True}), (10, {"background": True})):
+            with self.subTest(flags=flags):
+                self.bb.set("thr_grandchild", parent="thr_child")
+                self.tick(NOW + hours * HOUR)
+                self.bb.set("thr_grandchild", parent="thr_child", **flags)
+                self.tick(NOW + (hours + 2) * HOUR)
+                self.assertFalse(self.bb.tells)
+        self.bb.set("thr_grandchild", parent="thr_child")
+        self.tick(NOW + 12.5 * HOUR)
+        self.tick(NOW + 14 * HOUR)
+        self.assertFalse(self.bb.tells)
+        self.tick(NOW + 14.5 * HOUR)
+        self.assertEqual(len(self.bb.tells), 1)
+
+    def test_recent_descendant_work_and_busy_steward_postpone_idle_route_reminder(self):
+        self.workbook.write_text(SCHEDULED)
+        self.tick(NOW)
+        self.bb.set("thr_child", parent=TID, now=NOW + 2 * HOUR, idle=15 * 60)
+        self.tick(NOW + 2 * HOUR)
+        self.assertFalse(self.bb.tells)
+        self.bb.set(status="active")
+        self.tick(NOW + 4 * HOUR)
+        self.assertFalse(self.bb.tells)
+        self.bb.set()
+        self.tick(NOW + 4.5 * HOUR)
+        self.tick(NOW + 6.5 * HOUR)
+        self.assertEqual(len(self.bb.tells), 1)
+
+    def test_idle_route_dry_run_and_failed_delivery(self):
+        self.workbook.write_text(SCHEDULED)
+        self.tick(NOW)
+        self.tick(NOW + 2 * HOUR, dry_run=True)
+        self.assertFalse(self.bb.tells)
+        self.state = watch.load_state(self.state_path)
+        self.bb.fail_tell = True
+        self.tick(NOW + 2 * HOUR)
+        self.assertIn("reminder failed to send", self.report(NOW + 2 * HOUR))
+        self.bb.fail_tell = False
+        self.tick(NOW + 3 * HOUR)
+        self.assertFalse(self.bb.tells)
+        self.tick(NOW + 4 * HOUR)
+        self.assertEqual(len(self.bb.tells), 1)
 
     def test_resolved_problem_records_outcome_and_resets_count(self):
         self.tick(NOW)
@@ -788,7 +875,7 @@ class WatchTests(unittest.TestCase):
     def test_long_lived_child_is_listed_once_then_daily_until_it_leaves_the_line(self):
         child = "thr_child00001"
         self.workbook.write_text(GOOD.replace("← waiting on user", f"← in progress {child}"))
-        self.bb.set(child, status="active", idle=0, created_at=NOW - 11 * HOUR)
+        self.bb.set(child, status="active", parent=TID, idle=0, created_at=NOW - 11 * HOUR)
         self.assertEqual(self.tick(NOW)["result"], "ok")
         self.assertEqual(self.bb.tells, [])
         self.assertEqual(self.tick(NOW + HOUR)["result"], "ok")

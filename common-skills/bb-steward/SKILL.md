@@ -454,6 +454,12 @@ The watchdog does the following; throttling and escalation rules are in the scri
   check notifications missed during the failure.
 - When the steward is idle and reconciliation fails, it sends the problem lines to the steward; when the user sent a
   batch of messages and the ledger has not been updated, it nudges under the same reconciliation rules.
+- When the steward is idle and no descendant at any depth has worked for two hours, it lists every unfinished
+  Route row with its state. Review each row: dispatch what can move now, and check whether each remaining wait
+  still holds or can end sooner. Running threads, queued messages and background work count as activity. This
+  reminder can repeat every two hours while the Route is still stalled, shares the regular nudge interval, and is
+  counted separately in `report` and `summary`. If every unfinished row is `waiting on user`, it stays silent
+  because waking the steward again cannot unblock the work.
 - When the steward's model changes (the model or reasoning level BB requested, or the model Claude Code actually
   replied with), it reminds once.
 - After every context compaction it nudges the steward to re-read the rules; when compactions accumulate to the
