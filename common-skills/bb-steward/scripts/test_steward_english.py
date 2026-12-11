@@ -218,7 +218,7 @@ class EnglishReconcileTests(unittest.TestCase):
         self.assertTrue(sw.reconcile_workbook(ranged, now=NOW)["ok"])
 
     def test_categories_and_non_blocking_values(self):
-        for category in sw.vocab.TODO_CATEGORIES:
+        for category in sw.vocab.TODO_CATEGORIES + sw.vocab.TODO_CATEGORY_ALIASES:
             text = EN_WORKBOOK.replace("physical device: only the user has it", f"{category.capitalize()}: detail")
             self.assertTrue(sw.reconcile_workbook(text, now=NOW)["ok"], category)
         blocking = EN_WORKBOOK.replace("physical device: only the user has it", "only the user has it")

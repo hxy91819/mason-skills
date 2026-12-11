@@ -62,8 +62,8 @@ TODO_COLUMN_ALIASES = {
 TODO_COLUMN_LOCAL = {"zh": {v: k for k, v in TODO_COLUMN_ALIASES.items()}, "en": {c: c for c in TODO_COLUMNS}}
 TODO_OPEN, TODO_DONE = "open", "done"
 TODO_STATUS_ALIASES = {"待办": TODO_OPEN, "已完成": TODO_DONE}
-TODO_CATEGORIES = ("credentials", "physical device", "external communication", "irreversible launch", "user reserved")
-TODO_CATEGORY_ALIASES = ("凭据账号", "真机线下", "对外沟通", "不可逆上线", "用户保留")
+TODO_CATEGORIES = ("direction", "credentials", "physical device", "external communication", "irreversible launch", "user reserved")
+TODO_CATEGORY_ALIASES = ("方向取舍", "凭据账号", "真机线下", "对外沟通", "不可逆上线", "用户保留")
 NON_BLOCKING = {"", "-", "none", "not blocking", "无", "不挡"}
 
 
