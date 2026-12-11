@@ -45,9 +45,9 @@ assert_ok "apply 在空机器上退出 0" test "$rc" -eq 0
 expected=$(python3 -c "import yaml;print(len(yaml.safe_load(open('$MANIFEST'))['skills']))")
 count=$(find "$SKILLS" -type l | wc -l)
 assert_ok "创建了 $expected 个软链（= 清单条目数）" test "$count" -eq "$expected"
-assert_ok "autoreview 链接指向容器内仓库" test "$(readlink "$SKILLS/autoreview")" = "/work/repo/common-skills/autoreview"
+assert_ok "distill 链接指向容器内仓库" test "$(readlink "$SKILLS/distill")" = "/work/repo/common-skills/distill"
 assert_ok "ask-matt 链接指向同级外部项目" test "$(readlink "$SKILLS/ask-matt")" = "/work/mattpocock-skills/skills/engineering/ask-matt"
-assert_ok "链接目标真实存在且含 SKILL.md" test -f "$SKILLS/autoreview/SKILL.md"
+assert_ok "链接目标真实存在且含 SKILL.md" test -f "$SKILLS/distill/SKILL.md"
 assert_ok "外部链接目标真实存在且含 SKILL.md" test -f "$SKILLS/handoff/SKILL.md"
 
 echo "=== 场景 2: check 无漂移 ==="

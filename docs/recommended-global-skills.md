@@ -34,26 +34,25 @@ user 级 prompt 正文不在此清单范围内：由 [`config/user-agents.md`](.
 | 序号 | 技能名称 | 用途说明 | 默认触发机制 |
 |:---:|---|---|---|
 | 1 | `anti-ai-slop` | 检查刚改的 diff 或 commit 里的 AI slop 并改到干净 | 显式调用 (`$anti-ai-slop`) |
-| 2 | `autoreview` | 提交/发布前通过 BB 路由派发代码审查 | 允许隐式触发（代码改动收尾，闭合小改动除外），也可显式调用 (`$autoreview`) |
-| 3 | `distill` | 复盘当前会话，蒸馏可沉淀的规则与经验 | 显式调用 (`$distill`) |
-| 4 | `harness-config-sync` | 跨 Agent 宿主（Codex/Claude/Pi 等）收敛 prompts 与 skills 布局 | 显式调用 (`$harness-config-sync`) |
-| 5 | `large-task-orchestrator` | 用确定性 driver 与按需 Judge 持续推进大型工程计划 | 显式调用 (`$large-task-orchestrator`) |
-| 6 | `large-task-planning` | 大型工程任务的双层规划，并为已启动的执行/方向审查流程提供计划契约 | 允许隐式触发（窄下游），也可显式调用 (`$large-task-planning`) |
-| 7 | `local-test` | 实际搭建、复用或管理本地联调/项目预览环境 | 允许隐式触发（窄条件） |
-| 8 | `open-source-contribution` | 开源贡献与发布前的合规与代码卫生审计 | 允许隐式触发 |
-| 9 | `ppt-visual-review` | PPT 布局验收：箭头、留白、同类一致性、字体颜色、对齐与中文排版，循环复审至 clean | 显式调用 (`$ppt-visual-review`) |
-| 10 | `preflight` | 开工前凭据、权限、工具与外部依赖轻量探针核查 | 显式调用 (`$preflight`) |
-| 11 | `readiness-fix` | 根据本地 readiness 报告修复失败的信号项 | 显式调用 (`$readiness-fix`) |
-| 12 | `readiness-report` | 对当前代码库做只读静态 Agent-Readiness 审计，并为已启动的修复流程提供评估契约 | 允许隐式触发（窄下游），也可显式调用 (`$readiness-report`) |
-| 13 | `skill-test` | 隔离测试与验证 Skill 自身行为规范 | 显式调用 (`$skill-test`) |
-| 14 | `spec-leak-review` | 界面/对外文本中的 Spec / Prompt 泄漏审查 | 显式调用 (`$spec-leak-review`) |
-| 15 | `story-direction-review` | Story 完成后的方向偏差与未决假设独立复核 | 显式调用 (`$story-direction-review`) |
-| 16 | `submit-pr-mr` | 提交 PR / MR 的标准前置检查与推送流程 | 显式调用 (`$submit-pr-mr`) |
-| 17 | `use-worktree` | 在隔离的 Git worktree 中安全开展并发任务 | 显式调用 (`$use-worktree`) |
-| 18 | `dev-html-preview` | 将生成的静态 HTML 发布为带认证和有效期的浏览器链接 | 允许隐式触发（窄条件） |
-| 19 | `ask-oracle` | 经 BB Oracle 路由取得独立专家技术判断 | 仅手动触发 (`$ask-oracle` 或明确要求 Oracle 咨询) |
-| 20 | `prompt-audit` | 审计 prompt、skill、tool 描述与 agent 配置中为旧模型留下的过时指令，输出 file:line 报告与建议 diff（需按 sources 约定提供 `anthropics-skills`） | 显式调用 (`$prompt-audit`) |
-| 21 | `ask-gpt-pro` | 直接调查后仍有高影响技术疑点时，经已登录的 ChatGPT 浏览器咨询 GPT Pro | 允许隐式触发（窄条件），也可显式调用 (`$ask-gpt-pro`) |
+| 2 | `distill` | 复盘当前会话，蒸馏可沉淀的规则与经验 | 显式调用 (`$distill`) |
+| 3 | `harness-config-sync` | 跨 Agent 宿主（Codex/Claude/Pi 等）收敛 prompts 与 skills 布局 | 显式调用 (`$harness-config-sync`) |
+| 4 | `large-task-orchestrator` | 用确定性 driver 与按需 Judge 持续推进大型工程计划 | 显式调用 (`$large-task-orchestrator`) |
+| 5 | `large-task-planning` | 大型工程任务的双层规划，并为已启动的执行/方向审查流程提供计划契约 | 允许隐式触发（窄下游），也可显式调用 (`$large-task-planning`) |
+| 6 | `local-test` | 实际搭建、复用或管理本地联调/项目预览环境 | 允许隐式触发（窄条件） |
+| 7 | `open-source-contribution` | 开源贡献与发布前的合规与代码卫生审计 | 允许隐式触发 |
+| 8 | `ppt-visual-review` | PPT 布局验收：箭头、留白、同类一致性、字体颜色、对齐与中文排版，循环复审至 clean | 显式调用 (`$ppt-visual-review`) |
+| 9 | `preflight` | 开工前凭据、权限、工具与外部依赖轻量探针核查 | 显式调用 (`$preflight`) |
+| 10 | `readiness-fix` | 根据本地 readiness 报告修复失败的信号项 | 显式调用 (`$readiness-fix`) |
+| 11 | `readiness-report` | 对当前代码库做只读静态 Agent-Readiness 审计，并为已启动的修复流程提供评估契约 | 允许隐式触发（窄下游），也可显式调用 (`$readiness-report`) |
+| 12 | `skill-test` | 隔离测试与验证 Skill 自身行为规范 | 显式调用 (`$skill-test`) |
+| 13 | `spec-leak-review` | 界面/对外文本中的 Spec / Prompt 泄漏审查 | 显式调用 (`$spec-leak-review`) |
+| 14 | `story-direction-review` | Story 完成后的方向偏差与未决假设独立复核 | 显式调用 (`$story-direction-review`) |
+| 15 | `submit-pr-mr` | 提交 PR / MR 的标准前置检查与推送流程 | 显式调用 (`$submit-pr-mr`) |
+| 16 | `use-worktree` | 在隔离的 Git worktree 中安全开展并发任务 | 显式调用 (`$use-worktree`) |
+| 17 | `dev-html-preview` | 将生成的静态 HTML 发布为带认证和有效期的浏览器链接 | 允许隐式触发（窄条件） |
+| 18 | `ask-oracle` | 经 BB Oracle 路由取得独立专家技术判断 | 仅手动触发 (`$ask-oracle` 或明确要求 Oracle 咨询) |
+| 19 | `prompt-audit` | 审计 prompt、skill、tool 描述与 agent 配置中为旧模型留下的过时指令，输出 file:line 报告与建议 diff（需按 sources 约定提供 `anthropics-skills`） | 显式调用 (`$prompt-audit`) |
+| 20 | `ask-gpt-pro` | 直接调查后仍有高影响技术疑点时，经已登录的 ChatGPT 浏览器咨询 GPT Pro | 允许隐式触发（窄条件），也可显式调用 (`$ask-gpt-pro`) |
 
 ---
 

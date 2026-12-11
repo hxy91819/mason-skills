@@ -28,8 +28,6 @@ skills:
   note: 仅手动触发的独立专家咨询：经 BB Oracle 路由返回技术判断
 - name: auditing-mobile-product-ux
   note: 移动端产品体验审计：真实浏览器探索并输出截图 HTML 报告
-- name: autoreview
-  note: 代码改动完成后的提交/发布前审查，允许自动调用
 - name: bb-model-routing
   note: 用户显式调用或已运行流程声明依赖时经 BB 派发；普通任务保留默认 subagent 行为
 - name: bb-steward
