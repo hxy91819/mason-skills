@@ -18,7 +18,7 @@ alwaysApply: true
 # Testing and verification
 
 - Tests verify observable behavior, not implementation details.
-- When wrapping up, clean up temporary files this task created that are confirmed not to be delivered or kept for diagnostics, including artifacts written to `/tmp`; after changes are pushed or merged, delete worktrees this task created with `git worktree remove` (without `--force`), keeping the branch.
+- When wrapping up, clean up temporary files this task created that are confirmed not to be delivered or kept for diagnostics, including artifacts written to `/tmp`; after changes are pushed or merged, delete worktrees this task created with `git worktree remove` (without `--force`). Once the branch is merged into its target, also delete it locally (`git branch -d`, not `-D`) and on the remote; keep a branch only while its work is unmerged (e.g. an open MR).
 
 # Context engineering: Skills, AGENTS.md and docs
 
