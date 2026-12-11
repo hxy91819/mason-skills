@@ -142,7 +142,10 @@ DRIVER_PAYLOAD_ANCHORS = (
 REPORT_PROTOCOL_ANCHOR = "\n\n## How to report (appended by bb-dispatch)\n"
 # Threads spawned by earlier versions carry the Chinese anchor; copied tasks must still strip it.
 LEGACY_REPORT_PROTOCOL_ANCHORS = ("\n\n## 回报方式（bb-dispatch 附加）\n",)
-GOAL_PROMPT_PREFIX = (
+# Older dispatches prepended this and asked Codex to call create_goal before the task.
+# New dispatches no longer add it. Redispatch still strips a leftover prefix so the
+# recovered task body stays the original task.
+LEGACY_GOAL_PROMPT_PREFIX = (
     "If this thread has no Goal, start by calling `create_goal` with a concise objective "
     "that captures the task and its acceptance criteria below. Then carry out the full task "
     "and mark the Goal complete only once its acceptance criteria are met.\n\n"
@@ -1832,7 +1835,7 @@ def dispatch(args, call=bb, now=None):
 def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay):
     now = int(time.time() if now is None else now)
     # Recover the task text before routing so a copied or redispatched prompt keeps the same ordering and title.
-    args.task = string(strip_report_protocol(args.task.removeprefix(GOAL_PROMPT_PREFIX)), "task")
+    args.task = string(strip_report_protocol(args.task.removeprefix(LEGACY_GOAL_PROMPT_PREFIX)), "task")
     args.requested_difficulty = args.difficulty
     unknown = (getattr(args, "unknown", None) or "").strip()
 
@@ -2033,11 +2036,6 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     raw_prompt = getattr(args, "no_report_protocol", False)
     report = parent.get("id") and not raw_prompt
     task = args.task + REPORT_PROTOCOL_ANCHOR + protocol if report else args.task
-    goal_requested = not raw_prompt and any(
-        action.get("kind") == "goal" for action in (selected.get("composerActions") or [])
-    )
-    if goal_requested:
-        task = GOAL_PROMPT_PREFIX + task
     command = ["thread", "spawn", "--project", project, "--environment", environment,
                "--provider", provider, "--model", model,
                "--permission-mode", permission, "--prompt", task]
@@ -2053,7 +2051,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     plan = dict(project=project, environment=environment, validation_environment=validation_environment,
                 agent=alias, provider=provider,
                 model=model, reasoning=reasoning, permission_mode=permission,
-                service_tier=service_tier, goal_requested=goal_requested,
+                service_tier=service_tier, goal_requested=False,
                 purpose=args.purpose, difficulty=args.difficulty, requested_difficulty=args.requested_difficulty, title=title,
                 routing_mode=routing_mode, candidate_weights=candidate_weights,
                 candidates=chain, fallbacks=fallbacks, attempts=attempts,

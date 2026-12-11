@@ -76,9 +76,9 @@ Verification: `python3 -m unittest discover -s scripts -p 'test_*.py'` (run from
 
 ## Goal initialization
 
-For providers that advertise the `goal` composer action, such as Codex and its named home bindings, the initial prompt asks the agent to call `create_goal` before executing the task. The objective summarizes the acceptance criteria, and the prompt retains the full task. `selection.goal_requested` reports the instruction in the prompt. Check the thread's Goal state to confirm creation.
+`bb-dispatch` does not ask the agent to create a Goal. `selection.goal_requested` stays false. A prompt produced by an older dispatch may still start with the legacy `create_goal` instruction; redispatch strips that prefix and sends the recovered task without adding it back.
 
-`--no-report-protocol` sends only the task for callers that need the original role prompt. Redispatch recovers the original task and applies the newly selected provider's Goal capability.
+`--no-report-protocol` sends only the task for callers that need the original role prompt. Redispatch recovers the original task and does not add a Goal instruction for the newly selected provider.
 
 ## Provider concurrency limits
 
