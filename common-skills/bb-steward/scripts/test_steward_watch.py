@@ -44,6 +44,7 @@ SCHEDULED = GOOD.replace("## Key decisions", """- [ ] Stage 2: long-term plans �
 - [x] Stage 3: completed
 
 ## Key decisions""")
+ACTIONABLE = SCHEDULED.replace("scheduled 2026-11-30 10:00", "after Stage 99: external handoff")
 
 
 class FakeBb:
@@ -248,27 +249,70 @@ class WatchTests(unittest.TestCase):
         self.assertIn("Needs the user's attention", text)
         self.assertIn('"Stage 2" (no_state) nudged 2 times and still open', text)
 
-    def test_idle_route_repeats_beyond_two_and_reports_separately(self):
-        self.workbook.write_text(SCHEDULED)
+    def test_idle_route_does_not_repeat_unchanged_signature_and_reports_separately(self):
+        self.workbook.write_text(ACTIONABLE)
         self.tick(NOW)
         self.state = watch.load_state(self.state_path)
         self.tick(NOW + 2 * HOUR - 1)
         self.assertFalse(self.bb.tells)
-        for hours in (2, 4, 6):
-            self.tick(NOW + hours * HOUR)
-            self.tick(NOW + (hours + 1) * HOUR)
+        self.tick(NOW + 2 * HOUR)
+        self.state = watch.load_state(self.state_path)
+        self.tick(NOW + 4 * HOUR)
+        self.tick(NOW + 7 * HOUR)
 
-        self.assertEqual(len(self.bb.tells), 3)
-        for recipient, message in self.bb.tells:
-            self.assertEqual(recipient, TID)
-            self.assertIn("Stage 1: layout cleanup ← waiting on user", message)
-            self.assertIn("Stage 2: long-term plans ← scheduled 2026-11-30 10:00", message)
-            self.assertNotIn("internal metadata", message)
-            self.assertNotIn("Stage 3", message)
+        self.assertEqual(len(self.bb.tells), 1)
+        recipient, message = self.bb.tells[0]
+        self.assertEqual(recipient, TID)
+        self.assertIn("Stage 1: layout cleanup ← waiting on user", message)
+        self.assertIn("Stage 2: long-term plans ← after Stage 99: external handoff", message)
+        self.assertNotIn("internal metadata", message)
+        self.assertNotIn("Stage 3", message)
         events = watch.read_events(self.state_path)
         counts = watch.summary(self.state, events, NOW + 7 * HOUR, 7)["stewards"][TID]
-        self.assertEqual((counts["idle_route_reminders"], counts.get("nudges", 0)), (3, 0))
+        self.assertEqual((counts["idle_route_reminders"], counts.get("nudges", 0)), (1, 0))
         self.assertIn("idle Route reminder: 2 unfinished rows", self.report(NOW + 7 * HOUR))
+
+    def test_changed_idle_route_signature_starts_a_fresh_two_hour_window(self):
+        self.workbook.write_text(ACTIONABLE)
+        self.tick(NOW)
+        self.tick(NOW + 2 * HOUR)
+        changed = ACTIONABLE.replace("after Stage 99", "after Stage 98")
+        extra_row = "- [ ] Stage 4: another task ← after Stage 97: external handoff\n"
+        for hours, text in ((5, changed),
+                            (8, changed.replace("## Key decisions", extra_row + "\n## Key decisions")),
+                            (11, GOOD.replace("## Key decisions", extra_row + "\n## Key decisions"))):
+            with self.subTest(hours=hours):
+                before = len(self.bb.tells)
+                at = NOW + hours * HOUR
+                self.workbook.write_text(text)
+                self.tick(at)
+                self.tick(at + 2 * HOUR - 1)
+                self.assertEqual(len(self.bb.tells), before)
+                self.tick(at + 2 * HOUR)
+                self.assertEqual(len(self.bb.tells), before + 1)
+
+    def test_idle_route_is_silent_when_waits_propagate_through_dependencies(self):
+        text = SCHEDULED.replace("Stage 1", "N70").replace("Stage 2", "N80").replace(
+            "## Key decisions", """- [ ] N72: chain end ← after N71: downstream output
+- [ ] N71: follower ← after N70: acceptance
+- [ ] N81: scheduled follower ← after N80: window output
+
+## Key decisions""")
+        self.workbook.write_text(text)
+        self.tick(NOW)
+        self.tick(NOW + 4 * HOUR)
+        self.assertFalse(self.bb.tells)
+
+        self.workbook.write_text(text.replace("after N70:", "after N7:"))
+        self.tick(NOW + 5 * HOUR)
+        self.tick(NOW + 7 * HOUR)
+        self.assertEqual(len(self.bb.tells), 1)  # N7 does not match N70.
+
+    def test_idle_route_is_silent_when_scheduled_time_has_not_arrived(self):
+        self.workbook.write_text(SCHEDULED)
+        self.tick(NOW)
+        self.tick(NOW + 4 * HOUR)
+        self.assertFalse(self.bb.tells)
 
     def test_idle_route_is_silent_when_closed_or_waiting_only_on_user(self):
         for text in (GOOD, GOOD.replace("- [ ]", "- [x]")):
@@ -278,7 +322,7 @@ class WatchTests(unittest.TestCase):
             self.assertFalse(self.bb.tells)
 
     def test_idle_route_ignores_unrelated_work_but_detects_deep_descendants(self):
-        self.workbook.write_text(SCHEDULED)
+        self.workbook.write_text(ACTIONABLE)
         self.bb.set("thr_unrelated", status="active")
         self.bb.set("thr_child", parent=TID, archived=True)
         for hours, flags in ((0, {"status": "active"}), (5, {"queued": True}), (10, {"background": True})):
@@ -296,7 +340,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(self.bb.tells), 1)
 
     def test_recent_descendant_work_and_busy_steward_postpone_idle_route_reminder(self):
-        self.workbook.write_text(SCHEDULED)
+        self.workbook.write_text(ACTIONABLE)
         self.tick(NOW)
         self.bb.set("thr_child", parent=TID, now=NOW + 2 * HOUR, idle=15 * 60)
         self.tick(NOW + 2 * HOUR)
@@ -310,7 +354,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(self.bb.tells), 1)
 
     def test_idle_route_dry_run_and_failed_delivery(self):
-        self.workbook.write_text(SCHEDULED)
+        self.workbook.write_text(ACTIONABLE)
         self.tick(NOW)
         self.tick(NOW + 2 * HOUR, dry_run=True)
         self.assertFalse(self.bb.tells)

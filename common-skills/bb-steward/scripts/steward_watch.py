@@ -27,11 +27,11 @@ For each registered steward:
 - Reconciliation also checks the requirement ledger: when the user sent 5 messages, the earliest over 3 hours ago,
   and the ledger has not been updated since, the same nudge rules apply. Local workbooks use the ledger file's
   modification time, Git-ref mode its last commit time on that branch; history logs and missing entries are skipped.
-- When an idle steward has unfinished Route rows and no descendant thread has been working for 2 hours, remind
-  it to review each row and dispatch work that can move now. Descendants at any depth count when running, queued
-  or doing background work. The window starts with the first eligible check and accounts for recent descendant
-  activity. The reminder shares the 2-hour nudge interval, repeats without a cap, and is counted separately in
-  report and summary. Skip it when all unfinished rows are waiting on user: another wake cannot unblock them.
+- Remind an idle steward to review the Route after 2 hours without descendant work if any unfinished row can move.
+  Waits include `waiting on user`, future `scheduled` times and `after` chains behind those waits. The window starts
+  at the first eligible check of the current set of unfinished rows and states, and accounts for recent descendant
+  activity at any depth (running, queued or background work). The reminder is not repeated for the same signature
+  as the last reminder. It shares the 2-hour nudge interval and is counted separately in report and summary.
 
 Usage:
   steward_watch.py register --workbook <path> [--ref origin/main] [--name <short name>] [--thread thr_x] [--project proj_x]
@@ -58,9 +58,11 @@ import argparse
 from collections import Counter, defaultdict
 import contextlib
 from datetime import datetime
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -515,6 +517,42 @@ def recovery_message(outage):
                if outage.get("escalated") else "No reply to the watchdog needed."))
 
 
+def idle_route_signature(rows):
+    """Compare the set of unfinished rows and their states, independent of ordering and marker commentary."""
+    states = sorted((label, state or "", sw.state_signature(f"← {marker}")[1:] if state else (marker,))
+                    for label, marker, state in rows)
+    return sha256(json.dumps(states).encode()).hexdigest()
+
+
+def route_waiting_rows(rows, now):
+    heads = [sw.row_head(label) for label, _, _ in rows]
+    waiting = set()
+    dependencies = {}
+    for i, (_, marker, state) in enumerate(rows):
+        if state == sw.STATE_WAITING_USER:
+            waiting.add(i)
+        elif state == sw.STATE_SCHEDULED:
+            _, _, rest = sw.vocab.match_state(marker)
+            if sw.parse_schedule(rest, now) > now:
+                waiting.add(i)
+        elif state == sw.STATE_QUEUED_AFTER:
+            _, literal, rest = sw.vocab.match_state(marker)
+            target, _ = sw.vocab.queued_target(literal, rest)
+            # Bare item IDs must match as whole IDs: N7 is not N70.
+            if re.fullmatch(r"[A-Za-z]+\d+[A-Za-z]*", target):
+                match_id = re.compile(rf"\s*{re.escape(target)}\b", re.I)
+                matches = {j for j, head in enumerate(heads) if j != i and match_id.match(head)}
+            else:
+                matches = {j for j, head in enumerate(heads) if j != i and sw.refers_to(target, head)}
+            if matches:
+                dependencies[i] = matches
+
+    # Only propagate from known waits. An unmatched dependency or a cycle without a known wait stays eligible.
+    while blocked := {i for i, matches in dependencies.items() if i not in waiting and matches <= waiting}:
+        waiting.update(blocked)
+    return waiting
+
+
 class Checker:
     def __init__(self, state, state_path, bb, now, dry_run=False):
         self.state = state
@@ -738,7 +776,13 @@ class Checker:
                           + ("reminded to check notifications from the outage" if ok else "reminder failed to send")}
 
     def check_idle_route(self, tid, entry, rows):
-        if not rows or all(state == sw.STATE_WAITING_USER for _, _, state in rows):
+        signature = idle_route_signature(rows)
+        if signature != entry.get("idle_route_signature"):
+            entry["idle_route_signature"] = signature
+            entry.pop("idle_route_since", None)
+        last_alerted = entry.get("idle_route_last_alerted")
+        now = datetime.fromtimestamp(self.now)
+        if signature == last_alerted or len(route_waiting_rows(rows, now)) == len(rows):
             entry.pop("idle_route_since", None)
             return None
 
@@ -769,6 +813,7 @@ class Checker:
             return None
 
         entry["last_nudge"] = self.now
+        entry["idle_route_last_alerted"] = signature
         self.persist()
         note = event(self.now, tid, "idle_route", count=len(rows))
         if not self.dry_run:
@@ -781,6 +826,11 @@ class Checker:
                              + listed)
                 note["ok"] = True
             except WatchError as exc:
+                # A rejected delivery can be retried after the usual interval.
+                if last_alerted is None:
+                    entry.pop("idle_route_last_alerted")
+                else:
+                    entry["idle_route_last_alerted"] = last_alerted
                 note.update(ok=False, detail=str(exc)[:200])
         self.events.append(note)
         return (f"idle Route reminder ({len(rows)} unfinished rows)"
@@ -1204,7 +1254,8 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
         raise WatchError(f"Workbook not found: {workbook}; pass --ref when the remote branch is the source of truth")
     entry["name"] = name if name is not None else inherited.get("name") or (Path(identity[0]).name if identity[0] else workbook.stem)
     runtime = {k: previous[k] for k in ("problems", "last_nudge", "pending_nudge", "outage", "models",
-                                       "model_observation", "compaction", "long_lived", "idle_route_since")
+                                       "model_observation", "compaction", "long_lived", "idle_route_since",
+                                       "idle_route_signature", "idle_route_last_alerted")
                if k in previous}
     state.get("retired", {}).pop(thread, None)
     state["stewards"][thread] = {**entry, **runtime}
