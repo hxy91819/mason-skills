@@ -32,6 +32,10 @@ For each registered steward:
   at the first eligible check of the current set of unfinished rows and states, and accounts for recent descendant
   activity at any depth (running, queued or background work). The reminder is not repeated for the same signature
   as the last reminder. It shares the 2-hour nudge interval and is counted separately in report and summary.
+  When reminded, change an `after` row that only an external event can unblock to
+  `scheduled MM-DD HH:MM <re-check what>` if no BB child thread will report back. Choose the recheck time yourself.
+  Existing `schedule_passed` reconciliation flags it after that time. BB child-thread waits need no change
+  because completion already notifies the steward.
 
 Usage:
   steward_watch.py register --workbook <path> [--ref origin/main] [--name <short name>] [--thread thr_x] [--project proj_x]
@@ -821,8 +825,12 @@ class Checker:
             try:
                 self.bb.tell(tid, f"{TAG} No descendant thread has been working for at least 2 hours, and the "
                              "Route still has unfinished rows. Review each row now: dispatch anything that can "
-                             "move immediately. For work that still needs to wait, check whether the reason "
-                             "still holds and whether it can start sooner. No reply to the watchdog needed.\n"
+                             "move immediately and check whether the remaining waits still hold. If an `after` "
+                             "row can only be unblocked by an external event and "
+                             "no BB child thread will report back, choose a time to recheck and change the row "
+                             "to `scheduled MM-DD HH:MM <re-check what>`. The existing `schedule_passed` "
+                             "reconciliation will flag it after that time. Leave BB child-thread waits unchanged "
+                             "because completion already notifies you. No reply to the watchdog needed.\n"
                              + listed)
                 note["ok"] = True
             except WatchError as exc:
