@@ -23,8 +23,8 @@ external information — dispatch a read-only research thread: give it only the 
 guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
 Bugs the user reports go straight to a fix thread: the task brief carries the user's exact words, attachment paths
 and the plainly visible symptom; root-cause
-localization is the fix thread's job. Code and doc changes, long-running work, parallelizable independent tasks,
-independent reviews and work that handles secrets are also dispatched. A child thread's summary drops detail, and
+localization is the fix thread's job. Code and doc changes, long-running work, independent reviews and work that
+handles secrets are also dispatched. A child thread's summary drops detail, and
 its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
 never relies on the summary alone.
 
@@ -111,7 +111,7 @@ written with the earlier Chinese vocabulary stay valid and keep their language; 
 
 - **Route**: the list of stages and the current position, one line per stage; completed stages also keep
   one line each, not merged into a summary; unfinished lines end with a `←` status, values listed under "Closing
-  reconciliation". Split a line if it contains items that can progress independently; requirements the user raised
+  reconciliation". Requirements the user raised
   that remain open across turns also enter the route as stages. When the project already has a roadmap (issue, plan
   document), keep only the link and current position, do not copy stages. Task lists, "what was done", sub-task
   matrices, live quota counts and intermediate commit SHAs belong in project issues, dispatch text and git log.
@@ -371,11 +371,8 @@ overnight rounds of "write list — review — CI — approval — receipt":
 - **One line per deliverable**: a task is the unit of work, sized for one child thread; an MR is the unit of
   delivery. One line (one branch, one MR) carries what the user would name as one thing; split it further only
   where parts go live at different times or need different approvers, or to keep production configuration apart
-  from code. Dependent tasks commit to the line in sequence; only independent tasks worth running in parallel take
-  their own worktree and merge straight back. Smoke test, review and merge happen once per line, and a line merges
-  as soon as its tasks are done; then remove its worktree and branch. Merging decides when code reaches the main
-  branch, not when the next task starts: downstream work begins once the upstream interface is settled, stacked on
-  the unmerged line, and development waiting on a merge is an anomaly to resolve or report. When someone outside
+  from code. Dependent tasks commit to the line in sequence; smoke test, review and merge happen once per line,
+  and a line merges as soon as its tasks are done; then remove its worktree and branch. When someone outside
   must approve the change, size it the way they ask. Every extra MR costs a CI round, a worktree on disk and one
   more state to carry across compactions: a project landing about a hundred MRs a day ended with thousands of
   leftover branches nobody could reconcile.
@@ -400,8 +397,9 @@ keywords are literals parsed by the script:
 - `waiting on user`: there is an open user to-do whose "blocks" column names this line's stage number (or its title
   when the line has no number).
 - `scheduled MM-DD HH:MM <what>`: an action with a set time, such as an automation, reminder or window.
-- `after <item>: <dependent output>`: it consumes the output of a prior item or writes the same target; once the
-  prior item completes, this line should move.
+- `after <item>: <dependent output>`: it consumes a prior item's output, shares a write target or test
+  environment, or is sequenced behind it to keep pace, merge queue and blast radius manageable; once the prior
+  item completes, this line should move.
 
 "Later", "on hold" and "long-term" are not states: such lines are either dispatched or labeled as one of the above
 per reality; items the user explicitly said not to do yet are removed from the route and recorded in key decisions.
