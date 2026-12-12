@@ -18,7 +18,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
 import edge_tts
 import imageio_ffmpeg
 
@@ -113,7 +113,8 @@ def fmt_ass_time(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def write_ass_subtitle(out_ass: Path, text: str, audio_dur: float, start_offset: float = 0.20):
+def write_ass_subtitle(out_ass: Path, text: str, audio_dur: float, start_offset: float = 0.20, *, mobile: bool = False):
+    margins = "574,58,66" if mobile else "48,48,26"
     chunks = wrap_subtitle_lines(text, max_chars=26)
     total_chars = sum(max(1, len(c)) for c in chunks)
     header = f"""[Script Info]
@@ -124,7 +125,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{ASS_FONT},28,&H00FFFFFF,&H000000FF,&H300F172A,&HC80F172A,1,0,0,0,100,100,0.5,0,3,8,0,2,48,48,26,1
+Style: Default,{ASS_FONT},28,&H00FFFFFF,&H000000FF,&H300F172A,&HC80F172A,1,0,0,0,100,100,0.5,0,3,8,0,2,{margins},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -159,38 +160,75 @@ def make_title_card_png(out_png: Path, step_label: str, main_title: str, subtitl
     img.save(out_png)
 
 
+# Keep the entire recording between the simulated system bars.
+SCREEN_X, SCREEN_Y, SCREEN_W, SCREEN_H = 192, 70, 300, 596
+
+
+def draw_phone(img: Image.Image):
+    # Local coordinates start at the top left of the recording. Supersample
+    # the metal edges, buttons and system icons before encoding to YUV.
+    scale = 4
+    w, h = SCREEN_W, SCREEN_H
+    shell = Image.new("RGBA", ((w + 32) * scale, (h + 72) * scale))
+    draw = ImageDraw.Draw(shell)
+
+    def rect(x, y, right, bottom, radius, color):
+        box = ((x + 16) * scale, (y + 48) * scale,
+               (right + 16) * scale - 1, (bottom + 48) * scale - 1)
+        draw.rounded_rectangle(box, radius * scale, fill=color)
+
+    for x, y, length in [(-13, 60, 23), (-13, 106, 46), (-13, 165, 46), (w + 9, 126, 74)]:
+        rect(x, y, x + 4, y + length, 2, "#777e8a")
+        rect(x + 1, y + 1, x + 3, y + length - 2, 1, "#d2d4d6")
+
+    for inset, color in enumerate(["#646873", "#e4e3df", "#999da3", "#494c53", "#090a0d"]):
+        rect(-10 + inset, -46 + inset, w + 10 - inset, h + 22 - inset, 50 - inset, color)
+    rect(0, -36, w, h + 12, 40, "#ffffff")
+    ink = "#08090b"
+    rect(104, -29, 196, -3, 13, "#010103")
+    rect(176, -22, 188, -10, 6, "#0c0d13")
+    rect(179, -19, 185, -13, 3, "#171e37")
+    rect(180, -18, 182, -16, 1, "#465076")
+    draw.text((67 * scale, 33 * scale), "9:41", font=load_font(13 * scale), anchor="mm", fill=ink)
+    for i in range(4):
+        rect(220 + i * 4, -12 - i * 2, 223 + i * 4, -9, 1, ink)
+    for r in (4, 7, 10):
+        draw.arc(((262 - r) * scale, (39 - r) * scale, (262 + r) * scale, (39 + r) * scale),
+                 225, 315, fill=ink, width=2 * scale)
+    rect(258, -19, 276, -10, 2, "#98989d")
+    rect(259, -18, 275, -11, 1, "white")
+    rect(260, -17, 274, -12, 1, ink)
+    rect(277, -16, 278, -13, 1, "#98989d")
+    rect(99, h + 4, 201, h + 8, 2, ink)
+    shell = shell.resize((w + 32, h + 72), Image.Resampling.LANCZOS)
+    img.alpha_composite(shell, (SCREEN_X - 16, SCREEN_Y - 48))
+
+    # Cut out only the recording area, following the curved glass at the corners.
+    window = Image.new("L", (w * scale, h * scale))
+    ImageDraw.Draw(window).rounded_rectangle(
+        (0, -36 * scale, w * scale - 1, (h + 12) * scale - 1), 40 * scale, fill=255)
+    img.paste((0, 0, 0, 0), (SCREEN_X, SCREEN_Y), window.resize((w, h), Image.Resampling.LANCZOS))
+
+
 def make_mobile_backdrop_png(out_png: Path, badge: str, title: str, info_lines: list[str]):
-    img = Image.new("RGB", (W, H), "#0f172a")
+    img = Image.new("RGB", (W, H), "#0b1222")
+    glow = Image.new("L", img.size)
+    ImageDraw.Draw(glow).ellipse((0, -100, 650, 720), fill=210)
+    img.paste("#284873", (0, 0, W, H), glow.filter(ImageFilter.GaussianBlur(140)))
+    shadow = Image.new("L", img.size)
+    ImageDraw.Draw(shadow).rounded_rectangle((180, 42, 510, 700), 50, fill=205)
+    img.paste("#020611", (0, 0, W, H), shadow.filter(ImageFilter.GaussianBlur(24)))
+    img = img.convert("RGBA")
+    draw_phone(img)
+
     draw = ImageDraw.Draw(img)
-    for y in range(H):
-        r = int(15 + (y / H) * 14)
-        g = int(23 + (y / H) * 18)
-        b = int(42 + (y / H) * 24)
-        draw.line([(0, y), (W, y)], fill=(r, g, b))
-
-    px, py, pw, ph = 180, 22, 326, 676
-    draw.rounded_rectangle(
-        [(px - 10, py - 10), (px + pw + 10, py + ph + 10)],
-        radius=36,
-        fill="#1e293b",
-        outline="#475569",
-        width=3,
-    )
-
     rx = 590
     if badge:
-        f_b = load_font(22, True)
-        bbox = draw.textbbox((0, 0), badge, font=f_b)
-        bw = max(180, (bbox[2] - bbox[0]) + 48)
-        draw.rounded_rectangle([(rx, 150), (rx + bw, 198)], radius=24, fill="#1e293b", outline="#38bdf8", width=2)
-        draw.text((rx + 24, 159), badge, fill="#38bdf8", font=f_b)
-    draw.text((rx, 228), title, fill="#f8fafc", font=load_font(40, True))
-
-    y_cur = 304
+        draw.rounded_rectangle((rx, 184, rx + 30, 187), 2, fill="#64d8ff")
+        draw.text((rx + 44, 185), badge, anchor="lm", fill="#7ddcff", font=load_font(21))
+    draw.text((rx, 253), title, anchor="lm", fill="#f8fafc", font=load_font(40))
     for idx, line in enumerate(info_lines[:5]):
-        color = "#cbd5e1" if idx < 2 else "#94a3b8"
-        draw.text((rx, y_cur), line, fill=color, font=load_font(23, False))
-        y_cur += 42
+        draw.text((rx, 332 + idx * 44), line, anchor="lm", fill="#becde1", font=load_font(23, False))
     img.save(out_png)
 
 
@@ -280,7 +318,7 @@ def render_scene_clip(
     pad_sec = max(0.0, target_dur - stretched_vid_dur)
 
     ass_path = work_dir / f"{sid}.ass"
-    write_ass_subtitle(ass_path, scene["narration"], audio_dur, start_offset=0.20)
+    write_ass_subtitle(ass_path, scene["narration"], audio_dur, mobile=track == "mobile")
     ass_escaped = str(ass_path).replace("\\", "\\\\").replace(":", "\\:")
 
     out_mp4 = work_dir / f"{sid}_final.mp4"
@@ -290,9 +328,10 @@ def render_scene_clip(
         info_lines = scene.get("infoLines") or default_info_lines
         make_mobile_backdrop_png(backdrop_png, scene.get("badge", ""), scene["title"], info_lines)
         fc = (
-            f"[1:v]{pts_filter}scale=310:670:force_original_aspect_ratio=decrease,"
-            f"tpad=stop_mode=clone:stop_duration={pad_sec:.3f},fps={FPS}[mob];"
-            f"[0:v][mob]overlay=188:25:shortest=0,fps={FPS},trim=duration={target_dur:.3f},setpts=PTS-STARTPTS,"
+            f"[1:v]{pts_filter}scale={SCREEN_W}:{SCREEN_H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,"
+            f"pad={SCREEN_W}:{SCREEN_H}:(ow-iw)/2:(oh-ih)/2:white,"
+            f"pad={W}:{H}:{SCREEN_X}:{SCREEN_Y}:white,tpad=stop_mode=clone:stop_duration={pad_sec:.3f},fps={FPS}[mob];"
+            f"[mob][0:v]overlay=0:0:shortest=0,fps={FPS},trim=duration={target_dur:.3f},setpts=PTS-STARTPTS,"
             f"ass='{ass_escaped}',fade=t=in:st=0:d=0.2,fade=t=out:st={max(0.1, target_dur-0.25):.3f}:d=0.25,"
             f"format=yuv420p[vout];"
             f"[2:a]adelay=200|200,apad=whole_dur={target_dur:.3f}[aout]"
