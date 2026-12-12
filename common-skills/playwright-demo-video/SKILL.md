@@ -50,9 +50,18 @@ description: Playwright 演示视频录制流水线：虚拟光标与点击波�
    - 必须严格按顺序收尾：`await ctx.close()` → `await video.saveAs(path)` → `await browser.close()`；在 `browser.close()` 之后调用 `saveAs` 会报 `Target page, context or browser has been closed`。
    - 将 `desktopWallSec` / `mobileWallSec` 写入 `timeline.json` 的 `meta`，供合成器自动校准 WebM 实际时长与墙钟偏差。
 
-## 3. 旁白编写与音画防定格对齐
+## 3. 节奏与章节说明（观众要看得懂）
 
-- **旁白长度匹配动作**：按约 4.5 字/秒（`DEMO_TTS_RATE="+5%"` 自然语速，避免念得太赶）控制每段旁白字数，使 `audio_dur` 接近该镜头剪裁后的 `raw` 动作时长。
+成片给人看效果，不是越短越好。用户反馈过「速度太快看不过来」「每个小节前要说明改了啥、目的是啥」，默认按下面做：
+
+- **每个小节先放说明卡**：`titleCard` 的 `title` 写这一节改了什么（一句话），`subtitle` 写为什么改（客户遇到的问题或目的），`dur` 至少 4 秒；说明卡配一段对应旁白。前后对比类影片，说明卡放在该节「改前」镜头之前。
+- **关键画面停留**：每个镜头结束前，在结果画面（缺项提示、阶段变化、成功状态）`dwell` 至少 1.5–2 秒，并用高亮框指出要看的位置，再切下一镜。
+- **放慢操作**：表单可快速填，但导航、提交、切换状态用 `humanClick`，不要连续秒切；旁白按约 3.5 字/秒写（宁短勿挤）。
+- 交付前自己按正常速度看一遍：每节能否只看画面就说出「改前什么样、改后什么样」，看不出就加停留或改说明卡。
+
+## 4. 旁白编写与音画防定格对齐
+
+- **旁白长度匹配动作**：按约 3.5–4.5 字/秒（`DEMO_TTS_RATE="+5%"` 自然语速，避免念得太赶）控制每段旁白字数，使 `audio_dur` 接近该镜头剪裁后的 `raw` 动作时长。
 - **合成命令**：
   ```bash
   <work>/venv/bin/python <skill_root>/scripts/compose-video.py <work>/timeline.json <output.mp4> --verify-dir <work>/verify
@@ -62,7 +71,7 @@ description: Playwright 演示视频录制流水线：虚拟光标与点击波�
   - 所有 `-loop 1` 底图/片头卡必须显式指定 `-framerate 30`，所有分段统一 `-r 30 -video_track_timescale 15360`，否则 `ffmpeg -f concat` 拼接 25fps 与 30fps 片段会导致时间基错乱、后段画面静帧卡死。
   - 当旁白长于操作时，自动微幅放慢页面操作速度（最高 `1.65x` 时长）以配合语速；若仍有镜头 `freeze_pad > 2.0s`，精简该段旁白或补充结果页展示动作后重跑合成。
 
-## 4. 交付前视觉验收
+## 5. 交付前视觉验收
 
 使用 `--verify-dir` 时，脚本会自动做两项检查：
 1. **最终成片逐秒静帧扫描**：检测是否存在 `>= 4s` 的画面静帧卡顿并告警；
