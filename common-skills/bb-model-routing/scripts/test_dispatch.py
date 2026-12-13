@@ -1575,9 +1575,9 @@ environments:
         ]
         m.events_path(self.ledger).write_text(''.join(json.dumps(e) + '\n' for e in events))
 
-        def req(seq, initiator, text, sender=None):
+        def req(seq, initiator, text, sender=None, **metadata):
             return {'seq': seq, 'type': 'client/turn/requested',
-                    'data': {'initiator': initiator, 'senderThreadId': sender, 'input': [{'type': 'text', 'text': text}]}}
+                    'data': {**metadata, 'initiator': initiator, 'senderThreadId': sender, 'input': [{'type': 'text', 'text': text}]}}
 
         log_0 = [
             req(1, 'user', 'initial task'),
@@ -1587,8 +1587,25 @@ environments:
             req(5, 'user', '[bb automation due:auto_1] check status'),
             req(6, 'user', '{"event":"done"}'),
             req(7, 'user', '上次执行因 BB 服务升级中断。[upgrade-resume:abc]'),
-            req(8, 'user', 'real human followup'),
+            req(8, 'user', 'real human followup', systemMessageKind='unlabeled'),
             req(9, 'agent', 'parent nudge', 'thr_ledger_parent'),
+            req(10, 'user', '【补充】请撤回'),
+            req(11, 'user', '[MR](https://example.test/mr/1) 请重新检查'),
+            req(12, 'user', 'CI 检查已全部通过，为什么还不合？'),
+            req(13, 'user', '{"event":"done"} 对吗？'),
+            req(14, 'user', '【MR !42 CI】请重新检查'),
+            req(15, 'user', 'MR !42 (更新手册)\n链接: https://example.test/mr/42\n'
+                            'CI 检查未通过：`commit_check_state=failed`。\n后续目标: 查看结果'),
+            req(16, 'user', 'MR !42 (update)\nCI 检查已全部通过（`commit_check_state=success`，`merge_status=ok`）。'),
+            req(17, 'user', '【构建】检查结束\n退出码: 0（已完成）'),
+            req(18, 'user', 'GitHub PR #42 (update)\n必需检查: success\nActions: pull/push 1'),
+            req(19, 'user', '[bb system] child completed'),
+            req(20, 'user', 'MR !42 (update)\nCI 检查已全部通过，为什么还不合？'),
+            req(21, 'user', 'MR !42 CI 守望已超时，已停止轮询。\n守望身份: project=test'),
+            req(22, 'user', '[bb_long_task] polling'),
+            req(23, 'user', 'completed', systemMessageKind='child-completed'),
+            req(24, 'user', '[automation](https://example.test) 需要重审'),
+            req(25, 'user', 'MR !42 (update)\nEXPECTED_SHA `abc` 的检查全部通过：\n- tests: success'),
         ]
         list_calls = []
 
@@ -1610,19 +1627,9 @@ environments:
         rows = {r['thread']: r for r in result['rows']}
         self.assertEqual(rows['thr_0']['parent'], 'thr_ledger_parent')
         self.assertEqual(rows['thr_1']['parent'], 'thr_api_parent')
-        self.assertEqual([(f['seq'], f['from']) for f in rows['thr_0']['followups']], [(8, 'user'), (9, 'parent')])
-
-    def test_followups_keeps_human_messages_that_resemble_automation(self):
-        cases = [
-            '【补充】请撤回',
-            '[重审请求](https://example.test/mr/1) 请重新检查',
-            'CI 检查已全部通过，请再核对发布说明',
-        ]
-        for text in cases:
-            self.assertFalse(m.is_automated_user_message(text), text)
-        self.assertTrue(m.is_automated_user_message('【MR !10885 CI】已完成 / 条件已满足'))
-        self.assertTrue(m.is_automated_user_message('MR !10885 (fix)\nCI 检查已全部通过。\n后续目标: 通知管家'))
-        self.assertTrue(m.is_automated_user_message('{"event":"done"}'))
+        self.assertEqual([(f['seq'], f['from']) for f in rows['thr_0']['followups']],
+                         [(8, 'user'), (9, 'parent'), (10, 'user'), (11, 'user'), (12, 'user'),
+                          (13, 'user'), (14, 'user'), (20, 'user'), (24, 'user')])
 
     def test_resource_exhausted_skips_session_retry_and_cools_for_an_hour(self):
         """Incident: pi hit 429 RESOURCE_EXHAUSTED every time and provider-retry said no-rate-limit-state, yet it still retried after 1, 2, 4 minutes."""
