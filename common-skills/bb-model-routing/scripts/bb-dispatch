@@ -83,11 +83,12 @@ FAILED_OUTCOMES = ("failed", "failed_quota", "failed_transient", "failed_other")
 NOTICE_PREFIXES = ("[bb_long_task]", "[bb system]")
 AUTO_USER_PREFIXES = (
     "[bb_long_task]", "[bb system]", "[bb automation", "[bb-steward", "[bb message",
-    "[automation", "[Scheduled", "[upgrade-resume:", "【", "{",
+    "[automation", "[Scheduled", "[upgrade-resume:",
     "定时唤醒：", "后台只读监视", "上次执行因 BB 服务升级中断",
 )
-AUTO_USER_CONTAINS = (
-    "\n后续目标:", "CI 检查已全部通过", "CI 检查未通过", "CI 守望", "已停止轮询", "[upgrade-resume:",
+AUTO_MR_NOTICE_PATTERNS = (
+    re.compile(r"^【MR !\d+ CI】"),
+    re.compile(r"^MR !\d+ \(fix\)\nCI 检查已全部通过。\n后续目标:"),
 )
 
 
@@ -98,9 +99,15 @@ def is_automated_user_message(text):
         return False
     if stripped.startswith(AUTO_USER_PREFIXES):
         return True
-    if stripped.startswith("[") and "]" in stripped[:48]:
+    if any(pattern.search(stripped) for pattern in AUTO_MR_NOTICE_PATTERNS):
         return True
-    return any(marker in stripped for marker in AUTO_USER_CONTAINS)
+    # BB's JSON status notice is a single event object. Parse that exact shape so a
+    # human message containing JSON, or a Markdown link at the start, remains visible.
+    try:
+        payload = json.loads(stripped)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(payload, dict) and set(payload) == {"event"} and payload.get("event") == "done"
 FOLLOWUP_TEXT_MAX_CHARS = 600
 BACKOFF_BASE_SECONDS = 15 * 60
 # Without a reset window, quota cooldowns start at 1 hour and double; a later known subscription reset extends them to that moment.

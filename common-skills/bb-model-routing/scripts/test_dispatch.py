@@ -1612,6 +1612,18 @@ environments:
         self.assertEqual(rows['thr_1']['parent'], 'thr_api_parent')
         self.assertEqual([(f['seq'], f['from']) for f in rows['thr_0']['followups']], [(8, 'user'), (9, 'parent')])
 
+    def test_followups_keeps_human_messages_that_resemble_automation(self):
+        cases = [
+            '【补充】请撤回',
+            '[重审请求](https://example.test/mr/1) 请重新检查',
+            'CI 检查已全部通过，请再核对发布说明',
+        ]
+        for text in cases:
+            self.assertFalse(m.is_automated_user_message(text), text)
+        self.assertTrue(m.is_automated_user_message('【MR !10885 CI】已完成 / 条件已满足'))
+        self.assertTrue(m.is_automated_user_message('MR !10885 (fix)\nCI 检查已全部通过。\n后续目标: 通知管家'))
+        self.assertTrue(m.is_automated_user_message('{"event":"done"}'))
+
     def test_resource_exhausted_skips_session_retry_and_cools_for_an_hour(self):
         """Incident: pi hit 429 RESOURCE_EXHAUSTED every time and provider-retry said no-rate-limit-state, yet it still retried after 1, 2, 4 minutes."""
         self.chain_config(['primary', 'specialist'])
