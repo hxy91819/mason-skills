@@ -1,9 +1,11 @@
 ---
-name: review-rule-removals
-description: 对抗性复核规则删减、迁移或用 lint 和测试替代指令的差异。用于专门查过度删除，或 govern-agent-rules 批量治理后的复核。普通代码审查和文案润色无需触发。
+name: agent-rules-review
+description: 用 $agent-rules-review 独立复核 Agent 规则的删减与迁移，检查业务遗漏、自动检查的漏检与误拦。
+disable-model-invocation: true
+triggers: [user]
 ---
 
-# 规则删减复核
+# Agent 规则删减复核
 
 **用真实场景检验每次精简，让该拦的错误拦得住，该走的流程走得通。**
 

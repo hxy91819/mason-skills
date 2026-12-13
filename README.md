@@ -80,8 +80,8 @@ common-skills/
 │   ├── scripts/               # refactor_guard.py evidence gate
 │   ├── examples/              # Runnable SQLite N+1 demo
 │   └── tests/
-├── govern-agent-rules/        # Rule inventory, executable checks and context evaluation
-├── review-rule-removals/      # Adversarial review of rule migrations
+├── agent-rules-govern/        # Rule inventory, executable checks and context evaluation
+├── agent-rules-review/        # Adversarial review of rule migrations
 ├── test-audit/                # Test authoring gate and proof audit ($test-audit, adapted from OpenClaw)
 │   ├── SKILL.md
 │   ├── CAMPAIGN.md
@@ -184,8 +184,8 @@ omits that directory from `PATH`, invoke it with
 | [reader-led-design](common-skills/reader-led-design/) | 以读者任务设计页面与文件，保留构图、视觉系统、自检与品牌技能参考；项目指定 token 与主题来源。 |
 | [review-html-report](common-skills/review-html-report/) | Renders existing review records as a self-contained HTML report as collapsible finding cards, each with one before/after comparison. Shared output for PPT and spec-leak reviews; does not start a review. |
 | [secure-release](common-skills/secure-release/) | Integrates fail-closed release pipelines using a versioned CI kit; npm is the first implemented adapter. |
-| [govern-agent-rules](common-skills/govern-agent-rules/) | 显式调用 `$govern-agent-rules`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。 |
-| [review-rule-removals](common-skills/review-rule-removals/) | 独立核对规则迁移与过度删除，找出自动检查漏掉或误拦的行为。可单独调用，也供批量治理后复核。 |
+| [agent-rules-govern](common-skills/agent-rules-govern/) | 显式调用 `$agent-rules-govern`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。 |
+| [agent-rules-review](common-skills/agent-rules-review/) | 显式调用 `$agent-rules-review`，独立核对规则删减和迁移，找出遗漏的业务约束与自动检查的误判。 |
 | [test-audit](common-skills/test-audit/) | Gates new tests and audits existing ones: per-declaration retain/fix/consolidate/delete ledger with evidence, junk-pattern checklist, retention bar, and a whole-subsystem campaign mode. Adapted from [OpenClaw's test-audit](https://github.com/openclaw/openclaw/tree/main/.agents/skills/test-audit) (MIT, Copyright OpenClaw Foundation). Explicit invocation only. |
 | [spec-leak-review](common-skills/spec-leak-review/) | Reviews and fixes leaked production instructions in websites, slides, and text, revalidates changes, and delivers HTML. Explicit invocation only; honors read-only and text-only requests. |
 | [submitting-github-issues-with-images](common-skills/submitting-github-issues-with-images/) | Uploads local screenshots, videos, or diagnostic attachments as GitHub Release Assets, embeds them in issues, PR bodies, or comments, and verifies the published result by reading it back online. Explicit invocation only, with a stated exception for authorized caller workflows. |

@@ -17,6 +17,10 @@ sources:
   note: prompt-audit 的上游文档依赖；只声明项目位置，不注册软链
 - name: mattpocock-skills
 skills:
+- name: agent-rules-govern
+  note: 手动治理 Agent 规则，将可验证的约束迁入代码，精简重复说明
+- name: agent-rules-review
+  note: 手动复核 Agent 规则删减和迁移，检查业务遗漏、漏检与误拦
 - name: anti-ai-slop
   note: 检查刚改的 diff 或 commit 里的 AI slop
 - name: ask-gpt-pro
