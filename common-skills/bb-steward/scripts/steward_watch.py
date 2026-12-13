@@ -17,7 +17,9 @@ For each registered steward:
   listed to the steward once, and again every 24 hours while they stay on the line: a long session carries stale
   context, so the steward decides whether to move the remaining work to fresh threads. This is a reminder, not a
   reconciliation problem: it is never escalated to the user and does not fail reconciliation.
-- Turn failed with no retry queued: `bb thread retry` at 0/30/60/120/240/240-minute intervals, at most 6 times;
+- Failed quota/rate-limit turn: open one successor when recovery is at least 60 minutes away or unknown.
+  A HANDOVER NEEDED title flags uncertain failures, unsuccessful launches or missing registration on the next run.
+- Other turn failed with no retry queued: `bb thread retry` at 0/30/60/120/240/240-minute intervals, at most 6 times;
   a failure lasting 60 minutes needs the user's attention. After recovery one reminder asks the steward to check
   notifications that arrived during the failure.
 - Idle (10 minutes after the turn ended): read the workbook and run closing reconciliation
@@ -41,7 +43,7 @@ Usage:
   steward_watch.py register --workbook <path> [--ref origin/main] [--name <short name>] [--thread thr_x] [--project proj_x]
   steward_watch.py spawn --goal <goal> [--successor] [--move thr_child ...] [--environment <id-or-path>] < brief
   steward_watch.py retire [--thread thr_x] --reason <reason> [--successor thr_y]
-  steward_watch.py roster [--thread thr_x]
+  steward_watch.py roster [--thread thr_x | --workbook <path> | --name <name>] [--json]
   steward_watch.py unregister [--thread thr_x]
   steward_watch.py run [--dry-run]
   steward_watch.py report [--since 60]
@@ -89,6 +91,7 @@ IDLE_ROUTE_MINUTES = 120
 MAX_NUDGES_PER_PROBLEM = 2
 RETRY_WAIT_MINUTES = (0, 30, 60, 120, 240, 240)
 ESCALATE_OUTAGE_MINUTES = 60
+SUCCESSOR_WAIT_MINUTES = 60
 EVENTS_MAX_BYTES = 2 * 1024 * 1024
 MESSAGE_MAX_PROBLEMS = 8
 SUMMARY_LOW_RESOLVE_SHARE = 0.5
@@ -179,6 +182,9 @@ class Bb:
     def set_title(self, thread, title):
         self._run(["thread", "update", thread, "--title", title])
 
+    def retry_diagnostic(self, thread):
+        return self._run(["provider-retry", "explain", thread]).get("diagnostic")
+
     def cancel_retry(self, thread):
         try:
             self._run(["provider-retry", "cancel", thread])
@@ -208,11 +214,24 @@ class Bb:
         self._run(["automation", "update", automation_id, "--project", project, "--script", script,
                    "--interpreter", "bash", "--timeout", AUTOMATION_TIMEOUT_MS])
 
+    def automations(self, *filters):
+        data = self._run(["automation", "list", *filters])
+        rows = data.get("automations") if isinstance(data, dict) else data
+        if not isinstance(rows, list):
+            raise WatchError("Unexpected automation list")
+        return rows
+
     def targeted_automations(self, thread):
-        data = self._run(["automation", "list", "--target-thread", thread])
-        if isinstance(data, dict):
-            data = data.get("automations", [])
-        return data if isinstance(data, list) else []
+        return self.automations("--target-thread", thread)
+
+    def project_automations(self, project):
+        return self.automations("--project", project)
+
+    def update_automation_fields(self, automation_id, project, **fields):
+        args = ["automation", "update", automation_id, "--project", project]
+        for key, value in fields.items():
+            args.extend(["--" + key.replace("_", "-"), value])
+        self._run(args)
 
     def retarget_automation(self, automation_id, project, thread):
         self._run(["automation", "update", automation_id, "--project", project, "--target-thread", thread])
@@ -403,6 +422,56 @@ def claude_model(provider_thread_id):
     raise WatchError("Claude session has no real assistant model")
 
 
+def quota_failure(data, stopped):
+    """Keep only a category and timestamps from the current provider failure."""
+    if not isinstance(data, dict):
+        data = {"message": str(data)}
+    error = data.get("errorInfo") or data
+    category = error.get("category")
+    if category and category not in ("rate-limit", "quota", "unknown"):
+        return None
+    text = " ".join(str(error.get(k, "")) for k in ("category", "providerCode", "httpStatusCode", "code", "message", "detail", "error"))
+    if not re.search(r"rate[ _-]?limit|quota|usage[ _-]?limit|too many requests|hit your limit|\b429\b", text, re.I):
+        return None
+    result = {"reason": "quota_or_rate_limit", "stopped_at": stopped}
+    for source in (error, data):
+        for key in ("resetsAtMs", "retryAt", "resetAt", "resetsAt", "reset_at", "retryAfterMs", "retryAfterSeconds"):
+            value = source.get(key)
+            if value is None:
+                continue
+            try:
+                stamp = float(value)
+                if key.startswith("retryAfter"):
+                    stamp = stopped + stamp / (1000 if key.endswith("Ms") else 1)
+                elif stamp > 1e11:
+                    stamp /= 1000
+            except (TypeError, ValueError):
+                try:
+                    stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+                except (ValueError, OverflowError):
+                    continue
+            return {**result, "reset_at": stamp}
+    return result
+
+
+def recovery_at(bb, tid, observed, failure):
+    if observed.get("request_id"):
+        try:
+            diagnostic = bb.retry_diagnostic(tid) or {}
+        except WatchError:
+            diagnostic = {}
+        if diagnostic.get("requestId") == observed["request_id"]:
+            availability = diagnostic["availability"]
+            if availability["kind"] == "ready":
+                return 0
+            if availability["kind"] == "blocked":
+                return availability["retryAt"] / 1000
+            decision = diagnostic["decision"]
+            if decision.get("reason") == "Rate limited" and decision.get("sendAt"):
+                return decision["sendAt"] / 1000
+    return failure.get("reset_at", observed.get("quota_reset", float("inf")))
+
+
 def read_models(bb, tid, previous, claude=True):
     """Incremental scan in large pages; returns minimal facts only and never stores event bodies.
     claude=False skips the Claude Code transcript.
@@ -431,7 +500,25 @@ def read_models(bb, tid, previous, claude=True):
             raise WatchError("thread log returned a non-array")
         for row in rows:
             data = row.get("data") or {}
-            if row.get("type") == "client/turn/requested":
+            kind = row.get("type")
+            if kind in ("client/turn/requested", "turn/started") or (
+                    kind == "turn/completed" and data.get("status") != "failed"):
+                observed.pop("failure", None)
+            if kind == "provider/rateLimits/updated":
+                windows = (data.get("rateLimits") or data).get("windows") or []
+                resets = [w["resetsAtMs"] for w in windows if w.get("status") == "blocked" and w.get("resetsAtMs")]
+                if resets:
+                    observed["quota_reset"] = max(resets) / 1000
+                else:
+                    observed.pop("quota_reset", None)
+            if kind == "provider/error" or (kind == "turn/completed" and data.get("status") == "failed"):
+                stopped = (row.get("createdAt") or 0) / 1000
+                failure = quota_failure(data, stopped)
+                if failure or kind == "provider/error" or "failure" not in observed:
+                    observed["failure"] = failure or {"reason": "other" if data.get("message") else "unknown"}
+            if kind == "client/turn/requested":
+                observed["request_id"] = data.get("requestId")
+                observed.pop("quota_reset", None)
                 execution = data.get("execution") or {}
                 if execution.get("model"):
                     observed["requested"] = {"model": execution["model"], "reasoningLevel": execution.get("reasoningLevel")}
@@ -581,6 +668,16 @@ class Checker:
             return {"result": "unregistered", "remove": True, "report": f"{name}: {reason}, registration removed"}
         self.mark_title(tid, info)
         self.check_models(tid, entry, info)
+        if info["status"] == "error":
+            observed = entry.get("model_observation", {})
+            failure = observed.get("failure", {})
+            if entry.get("succession") or failure.get("reason") == "quota_or_rate_limit":
+                if entry.get("succession") or recovery_at(self.bb, tid, observed, failure) >= self.now + SUCCESSOR_WAIT_MINUTES * 60:
+                    return self.succeed(tid, entry, info, failure)
+            elif failure.get("reason", "unknown") == "unknown":
+                self.alert(tid, info, "unknown_failure")
+        elif info["status"] == "idle":
+            entry.pop("succession", None)
         busy = (info["status"] not in sw.SETTLED_STATUSES or info["queued"]
                 or info["interaction"] or info["background"])
         if busy:
@@ -615,13 +712,25 @@ class Checker:
         # Only Claude Code transcripts reveal the actual model; other providers use the model BB requested.
         claude = info.get("provider") in (None, "claude-code")
         try:
-            observed, values, warnings = read_models(self.bb, tid, entry.get("model_observation", {}), claude)
+            previous = entry.get("model_observation", {})
+            if info["status"] == "error" and not previous.get("tracks_failure"):
+                previous = {}
+            observed, values, warnings = read_models(self.bb, tid, previous, claude)
+            if any(w.startswith(LOG_UNREADABLE) for w in warnings):
+                observed.pop("failure", None)
+                observed.pop("tracks_failure", None)
+            else:
+                observed["tracks_failure"] = True
         except Exception as exc:
+            entry.get("model_observation", {}).pop("failure", None)
             self.events.append(event(self.now, tid, "warning", source="models", detail=str(exc)[:200]))
             return
         entry["model_observation"] = observed
         for detail in warnings:
             self.events.append(event(self.now, tid, "warning", source="models", detail=detail[:200]))
+        if info["status"] == "error" and (entry.get("succession") or
+                observed.get("failure", {}).get("reason") == "quota_or_rate_limit"):
+            return  # Do not enqueue model or compaction reminders on a stranded thread.
         if "compactions" in observed:
             self.check_compactions(tid, entry, observed["compactions"])
         for source, value in values.items():
@@ -729,6 +838,44 @@ class Checker:
             except Exception as exc:
                 note.update(ok=False, detail=str(exc)[:200])
         self.events.append(note)
+
+    def alert(self, tid, info, reason):
+        prefix = f"{STEWARD_MARK} HANDOVER NEEDED"
+        title = info.get("title") or tid
+        note = event(self.now, tid, "handover_alert", reason=reason)
+        if not self.dry_run and not title.startswith(prefix):
+            try:
+                self.bb.set_title(tid, f"{prefix} | {title.removeprefix(STEWARD_MARK).strip()}")
+            except Exception as exc:
+                note["error"] = str(exc)[:200]
+        self.events.append(note)
+        return {"result": "failed", "report": f"{tid}: HANDOVER NEEDED ({reason})"}
+
+    def succeed(self, tid, entry, info, failure):
+        # Persist the claim before spawning. A timeout may already have created a thread.
+        if entry.get("succession"):
+            reason = "registration_pending" if entry["succession"].get("new") else "launch_unconfirmed"
+            return self.alert(tid, info, reason)
+        stopped = failure.get("stopped_at") or info["updated_at"] or self.now
+        brief = {"workbook": entry["workbook"], "old": tid, "new": "$BB_THREAD_ID",
+                 "stopped_at": datetime.fromtimestamp(stopped).astimezone().isoformat(),
+                 "reason": failure["reason"],
+                 "next": "Register, then backfill the workbook and requirement ledger from the old thread before dispatch."}
+        if self.dry_run:
+            return {"result": "would_spawn", "brief": brief}
+        claim = entry["succession"] = {"stopped_at": stopped}
+        try:
+            self.persist()
+            made = spawn_steward(self.state, self.bb, tid, entry.get("name") or tid,
+                                 json.dumps(brief, ensure_ascii=False), successor=True,
+                                 project=info.get("project") or entry.get("project"), environment=info.get("environment"))
+            claim["new"] = made["thread"]
+            self.persist()
+        except Exception as exc:
+            self.events.append(event(self.now, tid, "successor", ok=False, error=str(exc)[:200]))
+            return self.alert(tid, info, "launch_failed")
+        self.events.append(event(self.now, tid, "successor", ok=True, new=claim["new"], reason=failure["reason"]))
+        return {"result": "successor", "report": f"{tid}: successor @thread:{claim['new']}"}
 
     def handle_failure(self, tid, entry, info, name):
         outage = entry.get("outage")
@@ -1043,36 +1190,119 @@ def handover(bb, old, new, entry, now, old_entry=None):
     """Each external step fails independently; register has already saved the registration, nothing rolls back."""
     results = []
 
-    def attempt(step, call):
+    def attempt(step, call, **target):
         try:
             value = call()
-            results.append({"step": step, "ok": True})
+            results.append({"step": step, "ok": True, **target})
             return value
         except Exception as exc:
-            results.append({"step": step, "ok": False, "detail": str(exc)[:200]})
+            # A CLI exception can echo script bodies or environment variables.
+            detail = type(exc).__name__ if "automation" in target else str(exc)[:200]
+            results.append({"step": step, "ok": False, "error": detail, **target})
             return None
 
     infos = attempt("threads", lambda: bb.threads([old, new])) or {}
     if (infos.get(new) or {}).get("parent") == old:
-        attempt("clear_parent", lambda: bb.reparent(new))
-    referenced = set(attempt("workbook", lambda: sw.running_thread_ids(read_workbook(entry))) or [])
-    children = attempt("children", lambda: bb.children(old, include_hidden=True)) or []
+        attempt("clear_parent", lambda: bb.reparent(new), thread=new, fields=["parentThreadId"])
+    attempt("workbook", lambda: read_workbook(entry))
+    children = attempt("children", lambda: bb.children(old, include_hidden=True), thread=old) or []
     for child in children:
-        if child["id"] != new and not child["archived"] and (
-                child["id"] in referenced or sw.thread_state(child, now, sw.DEFAULT_GRACE_MINUTES * 60) in ("alive", "recent")):
-            attempt("reparent:" + child["id"], lambda child=child: bb.reparent(child["id"], new))
-    autos = attempt("targeted_automations", lambda: bb.targeted_automations(old)) or []
-    for auto in autos:
-        if isinstance(auto, dict) and auto.get("enabled") and auto.get("id") and auto.get("projectId"):
-            aid, pid = auto["id"], auto["projectId"]
-            attempt("retarget_automation:" + aid, lambda aid=aid, pid=pid: bb.retarget_automation(aid, pid, new))
-    attempt("cancel_retry", lambda: bb.cancel_retry(old))
+        cid = child["id"]
+        if cid == new or child.get("archived"):
+            continue
+        attempt("reparent:" + cid, lambda: bb.reparent(cid, new), thread=cid, fields=["parentThreadId"])
+        if results[-1]["ok"]:
+            attempt("notify_child:" + cid, lambda: bb.tell(cid, CHILD_NOTICE.format(new=new)), thread=cid)
+    project = entry.get("project") or (infos.get(new) or infos.get(old) or {}).get("project")
+    try:
+        transfer_automations(bb, old, new, project, attempt)
+    except Exception as exc:
+        results.append({"step": "automations", "project": project, "ok": False, "error": type(exc).__name__})
+    attempt("cancel_retry", lambda: bb.cancel_retry(old), thread=old)
     if old in infos and not infos[old]["archived"]:
         attempt("notify", lambda: bb.tell(old, f"{HANDOVER_TAG} @thread:{new} has taken over. Stop dispatching and "
                                           "editing the workbook; point the user to the new thread if they come "
-                                          "to you. No reply needed."))
+                                          "to you. No reply needed."), thread=old)
     gap = attempt("ledger_gap", lambda: ledger_gap(bb, old, old_entry or {}, entry))
+    matches = attempt("rule_thread_references", lambda: rule_thread_references(entry, old))
+    if matches:
+        results[-1].update(matches=matches, action="review_authorization")
     return {"old": old, "new": new, "steps": results, **({"ledger_gap": gap} if gap else {})}
+
+
+CHILD_NOTICE = (HANDOVER_TAG + " @thread:{new} is now responsible. Send all approval requests and reports "
+                "to @thread:{new}. No acknowledgement needed.")
+
+
+def transfer_automations(bb, old, new, project, attempt):
+    targeted = attempt("targeted_automations", lambda: bb.targeted_automations(old), thread=old) or []
+    targets = set()
+    for auto in targeted:
+        if auto.get("enabled"):
+            aid, pid = auto["id"], auto["projectId"]
+            targets.add(aid)
+            attempt("retarget_automation:" + aid, lambda: bb.retarget_automation(aid, pid, new),
+                    automation=aid, fields=["targetThreadId"], project=pid)
+
+    def list_project():
+        if not project:
+            raise WatchError("Cannot determine project for automation scan")
+        return bb.project_automations(project)
+
+    def read_script(aid):
+        shown = bb.automation_show(aid, project)
+        if not shown or not isinstance(shown.get("execution", {}).get("script"), str):
+            raise WatchError("Script unavailable")
+        return shown["execution"]
+
+    pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(old) + r"(?![A-Za-z0-9_])")
+    for auto in attempt("project_automations", list_project, project=project) or []:
+        if not auto.get("enabled") or auto.get("projectId", project) != project:
+            continue
+        aid = auto["id"]
+        target = {"automation": aid, "project": project}
+        execution = auto.get("execution") or {}
+        if execution.get("targetThreadId") == old and aid not in targets:
+            attempt("retarget_automation:" + aid, lambda: bb.retarget_automation(aid, project, new),
+                    fields=["targetThreadId"], **target)
+        if execution.get("mode") == "script" and not isinstance(execution.get("script"), str):
+            shown = attempt("read_script:" + aid, lambda: read_script(aid), fields=["script"], **target)
+            if shown:
+                execution = {**execution, **shown}
+        fields = {}
+        for key in ("prompt", "script"):
+            value = execution.get(key)
+            if isinstance(value, str) and pattern.search(value):
+                fields[key] = pattern.sub(new, value)
+        env = execution.get("env") or {}
+        changed = {k: pattern.sub(new, v) for k, v in env.items()}
+        if changed != env:
+            fields["env_json"] = json.dumps(changed, ensure_ascii=False)
+        if fields:
+            attempt("automation_fields:" + aid, lambda: bb.update_automation_fields(aid, project, **fields),
+                    fields=["env" if k == "env_json" else k for k in fields], **target)
+
+
+def rule_thread_references(entry, old):
+    """The offline workbook may itself be a nested Git repository."""
+    path = Path(entry["workbook"]).resolve()
+    roots = {next((parent for parent in path.parents if (parent / ".git").exists()), path.parent)}
+    for parent in path.parents:
+        if parent.name == ".local":
+            roots.add(parent.parent)
+            break
+    if entry.get("repo"):
+        roots.add(Path(entry["repo"]))
+    matches = []
+    for root in sorted(roots):
+        if not root.is_dir():
+            continue
+        for file in sorted(root.iterdir()):
+            if file.is_file() and re.fullmatch(r"AGENTS\.md|.*rules.*\.(md|mdc|txt)", file.name, re.I):
+                for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
+                    if old in line:
+                        matches.append({"path": str(file), "line": number})
+    return matches
 
 
 def marked_title(title):
@@ -1214,7 +1444,7 @@ def retire(state, bb, thread, state_path, reason="watchdog released manually", s
             **state["retired"][thread], **({"cleanup": cleanup, "next": RETIRE_CLEANUP_NOTE} if cleanup else {})}
 
 
-def roster(state, bb, thread=None):
+def roster(state, bb, thread=None, workbook=None, name=None):
     """Registration and retirement facts on this host; run state comes live from BB, and idle never means retired."""
     active = state["stewards"]
     retired = state.get("retired", {})
@@ -1233,6 +1463,13 @@ def roster(state, bb, thread=None):
             rows.append({"thread": tid, "lifecycle": "retired", **retired[tid]})
         else:
             rows.append({"thread": tid, "lifecycle": "unknown"})
+    if workbook or name:
+        rows = [row for row in rows if row["lifecycle"] == "serving"]
+    if workbook:
+        identity = workbook_identity(workbook)
+        rows = [row for row in rows if entry_identity(active[row["thread"]]) == identity]
+    if name:
+        rows = [row for row in rows if row.get("name") == name]
     return {"scope": "local-host", "stewards": rows}
 
 
@@ -1250,6 +1487,8 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
     inherited = olds[0][1] if olds else previous
     ref = ref if ref is not None else inherited.get("ref")
     entry = {"workbook": str(workbook), "registered_at": round(now, 3)}
+    if project or inherited.get("project"):
+        entry["project"] = project or inherited["project"]
     if identity[0]:
         entry.update(repo=identity[0], path=identity[1])
     if ref:
@@ -1261,7 +1500,7 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
     elif not olds and not workbook.is_file():
         raise WatchError(f"Workbook not found: {workbook}; pass --ref when the remote branch is the source of truth")
     entry["name"] = name if name is not None else inherited.get("name") or (Path(identity[0]).name if identity[0] else workbook.stem)
-    runtime = {k: previous[k] for k in ("problems", "last_nudge", "pending_nudge", "outage", "models",
+    runtime = {k: previous[k] for k in ("succession", "problems", "last_nudge", "pending_nudge", "outage", "models",
                                        "model_observation", "compaction", "long_lived", "idle_route_since",
                                        "idle_route_signature", "idle_route_last_alerted")
                if k in previous}
@@ -1384,6 +1623,8 @@ def report(state, events, now, since_minutes):
                 lines.append(f"  {hhmm(e['ts'])} after the last nudge: {e['resolved']} resolved, {e['persisted']} persist")
             elif e["event"] == "retry":
                 lines.append(f"  {hhmm(e['ts'])} turn failed, retry attempt {e['attempt']}" + ("" if e.get("ok") else " (retry command failed)"))
+            elif e["event"] in ("successor", "handover_alert"):
+                lines.append(f"  {hhmm(e['ts'])} {e['event']}: {e.get('new') or e.get('reason') or e.get('error')}")
             elif e["event"] == "handover":
                 moved = sum(1 for s in e["steps"] if s["step"].startswith("reparent:") and s["ok"])
                 failed = [s["step"] for s in e["steps"] if not s["ok"]]
@@ -1509,7 +1750,11 @@ def parser():
     retirement.add_argument("--successor", help="Thread ID of the registered successor steward")
     listing = sub.add_parser("roster", help="List serving and retired stewards on this host as JSON; sends nothing, writes no state")
     listing.add_argument("--thread", help="Query only this thread; unregistered threads return unknown")
-    run_p = sub.add_parser("run", help="Check every registered steward (called by the automation)")
+    listing.add_argument("--workbook", help="Query the serving steward for this workbook")
+    listing.add_argument("--name", help="Query by steward name")
+    listing.add_argument("--json", action="store_true", help="Emit structured JSON (the default)")
+    run_p = sub.add_parser("run", help="Check every registered steward (called by the automation)",
+                           description=f"Quota failures rotate if recovery is unknown or at least {SUCCESSOR_WAIT_MINUTES} minutes away.")
     run_p.add_argument("--dry-run", action="store_true", help="Print decisions only; no messages, retries or state writes")
     rep = sub.add_parser("report", help="Recent check log and items needing the user's attention")
     rep.add_argument("--since", type=int, default=60, help="Minutes, default 60")
@@ -1525,7 +1770,7 @@ def main(argv=None):
     bb = Bb()
     try:
         if args.cmd == "roster":
-            print(json.dumps(roster(load_state(path), bb, args.thread), ensure_ascii=False, indent=2))
+            print(json.dumps(roster(load_state(path), bb, args.thread, args.workbook, args.name), ensure_ascii=False, indent=2))
             return 0
         if args.cmd == "spawn":
             res = spawn_steward(load_state(path), bb, args.thread, args.goal, sys.stdin.read(), args.move,

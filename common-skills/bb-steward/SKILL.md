@@ -260,10 +260,10 @@ ask the user for permission to rotate:
   `@thread:<new steward>` in this thread.
 
 `spawn --successor` sends `/bb-steward take over @thread:<old steward>` with the workbook path and brief. Registering
-the watchdog completes the hand-over: the watchdog switches this workbook's registration to you, moves the old
-steward's running, just-finished and `in progress`-referenced child threads under you, retargets enabled
-`--target-thread <old>` automations to you, cancels the old thread's queued automatic retries, and tells the old thread
-to stop. If the registration output `handovers` shows a failed step, complete it manually.
+the watchdog transfers every unarchived child and notifies it, updates enabled automation targets and project
+prompt, script and environment references, cancels pending retries and tells the old steward to stop dispatching.
+Check each `handovers[].steps[]` result. Complete failed steps manually and review `rule_thread_references`
+matches by file and line. Registration leaves rule files unchanged.
 
 You can only take over through the workbook and ledger; what the old steward didn't record will not appear on its
 own. Backfill the books first, then drive forward:
@@ -282,7 +282,7 @@ own. Backfill the books first, then drive forward:
 Update one key-decision line in place: `Steward: thr_new (took over thr_old on MM-DD)`, and commit per
 "Workbook".
 
-Receiving `[bb-steward handover]` means you have been taken over: stop dispatching and editing the workbook, point the
+Receiving a `[bb-steward handover]` instruction to stop dispatching means you have been taken over: stop dispatching and editing the workbook, point the
 user to the new thread if they come to you, no reply needed.
 
 ## Retirement and steward collaboration
@@ -293,7 +293,12 @@ session start, before contacting another steward, or on receiving a notification
 ```bash
 python3 scripts/steward_watch.py roster
 python3 scripts/steward_watch.py roster --thread <target thread>
+python3 scripts/steward_watch.py roster --workbook <path> --json
+python3 scripts/steward_watch.py roster --name <short name> --json
 ```
+
+Write project delegations as “the serving steward of <workbook>, according to roster”. Omit thread IDs.
+Workbook and name queries return serving stewards only. Resolve duplicate names by workbook.
 
 The roster is shared on the same host and the same state file (`--state` / `BB_STEWARD_WATCH_STATE`), covering
 stewards across projects; it is not a cross-machine directory. Output includes goal, workbook and live run state.
@@ -450,7 +455,10 @@ path when replying to the user; when the entry is available, don't repeat the li
 
 The watchdog does the following; throttling and escalation rules are in the script's `--help`:
 
-- When a steward turn fails with no retry queued, it retries on the steward's behalf, and after recovery reminds it to
+- If a failed turn hits a distant or unknown quota reset, the watchdog runs the same succession flow as
+  `spawn --successor`. Follow the JSON brief and backfill both books first. A `HANDOVER NEEDED` title means
+  check `report` and `roster` for an uncertain failure, launch or registration before opening another thread.
+- When another steward turn fails with no retry queued, it retries on the steward's behalf, and after recovery reminds it to
   check notifications missed during the failure.
 - When the steward is idle and reconciliation fails, it sends the problem lines to the steward; when the user sent a
   batch of messages and the ledger has not been updated, it nudges under the same reconciliation rules.

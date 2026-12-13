@@ -109,6 +109,12 @@ class FakeBb:
         self.titles.append((thread, title))
         self.infos.setdefault(thread, {})["title"] = title
 
+    def retry_diagnostic(self, thread):
+        return None
+
+    def project_automations(self, project):
+        return list(self.automations.values())
+
     def cancel_retry(self, thread):
         self.cancelled.append(thread)
 
@@ -620,7 +626,13 @@ class WatchTests(unittest.TestCase):
                              state_path=self.state_path, manage_automation=False)
         self.assertEqual(res["name"], "Original")
         self.assertEqual(self.bb.reparents, [(new, None), ("thr_alive0001", new),
-                                             ("thr_recent001", new), ("thr_failed0001", new)])
+                                             ("thr_recent001", new), ("thr_failed0001", new),
+                                             ("thr_stopped001", new), ("thr_interact01", new)])
+        self.assertEqual([cid for cid, _ in self.bb.tells[:-1]],
+                         ["thr_recent001", "thr_failed0001", "thr_stopped001", "thr_interact01"])
+        for _, notice in self.bb.tells[:-1]:
+            self.assertIn(new, notice)
+            self.assertIn("approval", notice)
         self.assertEqual(self.bb.cancelled, [old])
         self.assertIn(watch.HANDOVER_TAG, self.bb.tells[-1][1])
         self.assertIn("@thread:" + new, self.bb.tells[-1][1])
@@ -1049,6 +1061,120 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["stdin"], "hello")
         with mock.patch.object(watch.Bb, "_run", return_value={}), self.assertRaises(watch.WatchError):
             bb.spawn("hello", project="proj_x")
+
+    def quota_turn(self, **extra):
+        self.bb.set(status="error", project="proj_example", provider="example", queued=True)
+        self.bb.logs = [
+            {"seq": 1, "type": "client/turn/requested",
+             "data": {"requestId": "current", "execution": {"model": "example", "reasoningLevel": "high"}}},
+            {"seq": 2, "type": "provider/error", "createdAt": NOW * 1000,
+             "data": {"errorInfo": {"category": "rate-limit"}, **extra}},
+            {"seq": 3, "type": "turn/completed", "data": {"status": "failed"}},
+        ]
+
+    def test_quota_unknown_reset_claim_survives_reload_and_dry_run(self):
+        self.quota_turn()
+        self.assertEqual(self.tick(NOW, True)["result"], "would_spawn")
+        self.assertFalse(self.bb.spawned or self.state_path.exists())
+        self.assertEqual(self.tick(NOW)["result"], "successor")
+        self.state = watch.load_state(self.state_path)
+        self.tick(NOW + HOUR)
+        self.assertEqual(len(self.bb.spawned), 1)
+        prompt, opts = self.bb.spawned[0]
+        self.assertEqual(opts["project"], "proj_example")
+        brief = json.loads(prompt.splitlines()[-1])
+        self.assertEqual(brief["workbook"], str(self.workbook))
+        self.assertEqual(brief["old"], TID)
+        self.assertIn("backfill", brief["next"])
+        self.assertFalse(self.bb.retries)
+        self.assertIn("HANDOVER NEEDED", self.bb.titles[-1][1])
+
+    def test_quota_distant_reset_and_stale_diagnostic(self):
+        self.quota_turn(resetsAtMs=(NOW + HOUR) * 1000)
+        self.bb.retry_diagnostic = lambda tid: {"requestId": "previous", "availability": {"kind": "ready"}}
+        self.assertEqual(self.tick(NOW)["result"], "successor")
+
+    def test_quota_near_reset_by_current_diagnostic(self):
+        self.quota_turn()
+        self.bb.retry_diagnostic = lambda tid: {"requestId": "current", "availability": {
+            "kind": "blocked", "retryAt": (NOW + 60) * 1000}}
+        self.tick(NOW)
+        self.assertFalse(self.bb.spawned)
+
+    def test_quota_near_reset_and_previous_turn_do_not_rotate(self):
+        self.quota_turn(resetAt=NOW + 120)
+        self.tick(NOW)
+        self.bb.logs.extend([{"seq": 4, "type": "turn/started"},
+                             {"seq": 5, "type": "provider/error", "data": {"message": "offline"}}])
+        self.tick(NOW + HOUR)
+        self.assertFalse(self.bb.spawned)
+
+    def test_near_blocked_window_prevents_rotation(self):
+        self.quota_turn()
+        self.bb.logs.append({"seq": 4, "type": "provider/rateLimits/updated", "data": {
+            "rateLimits": {"windows": [{"status": "blocked", "resetsAtMs": (NOW + 120) * 1000}]}}})
+        self.tick(NOW)
+        self.assertFalse(self.bb.spawned)
+
+    def test_unclear_failure_alerts_without_spawning(self):
+        self.bb.set(status="error", queued=True)
+        self.tick(NOW)
+        self.assertFalse(self.bb.spawned)
+        self.assertIn("HANDOVER NEEDED", self.bb.titles[-1][1])
+        self.assertIn("unknown_failure", self.report(NOW))
+
+    def test_failed_spawn_marks_title_and_logs_once(self):
+        self.quota_turn()
+        self.bb.spawn = mock.Mock(side_effect=watch.WatchError("timeout"))
+        self.tick(NOW)
+        self.tick(NOW + HOUR)
+        self.bb.spawn.assert_called_once()
+        self.assertIn("HANDOVER NEEDED", self.bb.titles[-1][1])
+        self.assertIn("timeout", self.report(NOW + HOUR))
+
+    def test_project_automation_content_and_partial_failure(self):
+        self.bb.set(project="proj_example")
+        new = "thr_next"
+        script = {"mode": "script", "script": f"echo {TID}", "env": {"TO": f"@thread:{TID}", "KEEP": "x"}}
+        self.bb.automations = {
+            "script": {"id": "script", "enabled": True, "execution": {"mode": "script", "scriptFile": "run"}},
+            "agent": {"id": "agent", "enabled": True, "execution": {"prompt": f"{TID} {TID}_other"}},
+            "off": {"id": "off", "enabled": False, "execution": script},
+            "other": {"id": "other", "enabled": True, "execution": {"targetThreadId": "thr_else"}},
+        }
+        self.bb.automation_show = lambda aid, pid: {"execution": script}
+        self.bb.update_automation_fields = mock.Mock(side_effect=[watch.WatchError("private"), None])
+        result = watch.handover(self.bb, TID, new, self.state["stewards"][TID], NOW)
+        calls = self.bb.update_automation_fields.call_args_list
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0].kwargs["script"], f"echo {new}")
+        self.assertEqual(json.loads(calls[0].kwargs["env_json"]), {"TO": f"@thread:{new}", "KEEP": "x"})
+        self.assertEqual(calls[1].kwargs, {"prompt": f"{new} {TID}_other"})
+        self.assertFalse(self.bb.retargeted)
+        steps = {s["automation"]: s for s in result["steps"] if "automation" in s}
+        self.assertFalse(steps["script"]["ok"])
+        self.assertIn("error", steps["script"])
+        self.assertTrue(steps["agent"]["ok"])
+        self.assertNotIn("private", json.dumps(result))
+
+    def test_rules_report_only_and_roster_lookup_after_takeover(self):
+        workbook = self.dir / ".local" / "steward" / "goal.md"
+        workbook.parent.mkdir(parents=True)
+        (workbook.parent / ".git").mkdir()
+        workbook.write_text(GOOD)
+        self.state["stewards"][TID]["workbook"] = str(workbook)
+        for file in ("AGENTS.md", "rules.md", "team-rules.md"):
+            (self.dir / file).write_text(f"heading\n{TID}")
+        self.bb.set("thr_next", project="proj_example")
+        res = watch.register(self.state, self.bb, "thr_next", workbook, state_path=self.state_path, manage_automation=False)
+        matches = next(s["matches"] for s in res["handovers"][0]["steps"] if "matches" in s)
+        self.assertEqual(len(matches), 3)
+        for item in matches:
+            self.assertEqual(item["line"], 2)
+            self.assertIn(TID, Path(item["path"]).read_text())
+        for query in ({"name": "A"}, {"workbook": workbook}):
+            rows = watch.roster(self.state, self.bb, **query)["stewards"]
+            self.assertEqual([r["thread"] for r in rows], ["thr_next"])
 
     def test_takeover_registration_skips_grilling_and_retargets_enabled_automations(self):
         own = watch.register(self.state, self.bb, TID, str(self.workbook), manage_automation=False, state_path=self.state_path)
