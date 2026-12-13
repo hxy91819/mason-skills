@@ -482,6 +482,8 @@ def normalize_thread(raw: dict) -> dict:
         "created_at": (raw.get("createdAt") or 0) / 1000,
         "parent": raw.get("parentThreadId"),
         "provider": raw.get("providerId"),
+        "project": raw.get("projectId"),
+        "environment": raw.get("environmentId"),
         "title": raw.get("title"),
     }
 
