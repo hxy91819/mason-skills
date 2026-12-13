@@ -83,24 +83,31 @@ FAILED_OUTCOMES = ("failed", "failed_quota", "failed_transient", "failed_other")
 NOTICE_PREFIXES = ("[bb_long_task]", "[bb system]")
 AUTO_USER_PREFIXES = (
     "[bb_long_task]", "[bb system]", "[bb automation", "[bb-steward", "[bb message",
-    "[automation", "[Scheduled", "[upgrade-resume:", "【", "{",
+    "[automation", "[Scheduled", "[upgrade-resume:",
     "定时唤醒：", "后台只读监视", "上次执行因 BB 服务升级中断",
 )
-AUTO_USER_CONTAINS = (
-    "\n后续目标:", "CI 检查已全部通过", "CI 检查未通过", "CI 守望", "已停止轮询", "[upgrade-resume:",
+# Legacy watchers send ordinary user events. Match the envelope and the
+# generated status together, since a human can quote either one on its own.
+WATCH_NOTICES = (
+    re.compile(r"【[^】\n]+】(?:已完成 / 条件已满足|检查结束\n退出码: |(?:守望已超时|检查失败或异常).*已停止轮询)"),
+    re.compile(r"MR !\d+ \(.*\)\n(?:链接: .*\n)?"
+               r"(?:CI 检查已全部通过。\n后续目标:|CI (?:检查已全部通过|检查未通过|守望已超时).*?`commit_check_state="
+               r"|(?:CI 守望已超时，)?EXPECTED_SHA `|Stream build `|状态已变更为 `.*结束 CI 守望|无法按 build_retry 守望)"),
+    re.compile(r"MR !\d+ .*守望.*\n守望身份: project="),
+    re.compile(r"GitHub PR #\d+ \(.*\)\n(?:链接: .*\n)?必需检查: .*\nActions: "),
 )
 
 
 def is_automated_user_message(text):
-    """Identify automation/watch notifications injected as initiator='user' so they are not counted as human follow-ups."""
+    """Identify automation/watch notifications injected as initiator='user'."""
     stripped = (text or "").lstrip()
-    if not stripped:
+    if re.match(r"\[[^\]\n]+\]\(", stripped):
         return False
-    if stripped.startswith(AUTO_USER_PREFIXES):
+    if stripped.startswith(AUTO_USER_PREFIXES) or any(p.match(stripped) for p in WATCH_NOTICES):
         return True
-    if stripped.startswith("[") and "]" in stripped[:48]:
-        return True
-    return any(marker in stripped for marker in AUTO_USER_CONTAINS)
+    return bool(re.fullmatch(r'\{\s*"event"\s*:\s*"done"\s*\}\s*', stripped))
+
+
 FOLLOWUP_TEXT_MAX_CHARS = 600
 BACKOFF_BASE_SECONDS = 15 * 60
 # Without a reset window, quota cooldowns start at 1 hour and double; a later known subscription reset extends them to that moment.
@@ -1125,7 +1132,8 @@ def followups_command(args, call=bb, now=None):
                 if from_parent and not text.lstrip().startswith(NOTICE_PREFIXES):
                     followups.append({"seq": item.get("seq"), "from": "parent",
                                       "text": text.strip()[:FOLLOWUP_TEXT_MAX_CHARS]})
-                elif initiator == "user" and not is_automated_user_message(text):
+                elif (initiator == "user" and data.get("systemMessageKind") in (None, "unlabeled")
+                      and not is_automated_user_message(text)):
                     followups.append({"seq": item.get("seq"), "from": "user",
                                       "text": text.strip()[:FOLLOWUP_TEXT_MAX_CHARS]})
         rows.append({"thread": thread_id, "title": titles.get(thread_id), "parent": parent_id,
