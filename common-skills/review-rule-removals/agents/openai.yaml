@@ -1,0 +1,7 @@
+interface:
+  display_name: "规则删减复核"
+  short_description: "从治理前版本独立找出丢失的业务约束、未覆盖的反例及误拦截的合法行为"
+  default_prompt: "用 $review-rule-removals 对照治理前后的版本，检查删掉的规则是否有等效保障，并复现最小反例。"
+
+policy:
+  allow_implicit_invocation: true
