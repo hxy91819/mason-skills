@@ -29,10 +29,10 @@ external information — dispatch a read-only research thread: give it only the 
 guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
 Bugs the user reports go straight to a fix thread: the task brief carries the user's exact words, attachment paths
 and the plainly visible symptom; root-cause
-localization is the fix thread's job. Code and doc changes, long-running work, independent reviews and work that
+localization is the fix thread's job. Code and doc changes, long-running work and work that
 handles secrets are also dispatched. A child thread's summary drops detail, and
 its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
-never relies on the summary alone.
+never relies on the summary alone. The writing thread dispatches its own code review. The steward only checks the attached review conclusion and does not dispatch on its behalf.
 
 Before starting, load `$bb-model-routing`; dispatching, difficulty classification, the task template and waiting
 rules all follow it.
@@ -388,15 +388,14 @@ overnight rounds of "write list — review — CI — approval — receipt":
 - **Approve only high risk**: the steward approves only permission changes, deletions and irreversible operations,
   spend beyond pay-as-you-go scope, and operations touching others' resources or account-level settings; everything
   else the child thread executes directly from a merged, CI-passed exact list, with receipts merged alongside the
-  next batch. Same for review: review only behavior-changing code, one round maximum; receipts, docs and pure lists
-  get no review.
+  next batch.
 - **Dispatch long tasks quietly**: child threads that run in batches or wait for CI or review are dispatched with
   `--parent-notifications stuck`, so progress doesn't wake the steward every turn; stalls are caught by closing
   reconciliation and the watchdog.
 - **One line per deliverable**: a task is the unit of work, sized for one child thread; an MR is the unit of
   delivery. One line (one branch, one MR) carries what the user would name as one thing; split it further only
   where parts go live at different times or need different approvers, or to keep production configuration apart
-  from code. Dependent tasks commit to the line in sequence; smoke test, review and merge happen once per line,
+  from code. Dependent tasks commit to the line in sequence; smoke test and merge happen once per line,
   and a line merges as soon as its tasks are done; then remove its worktree and branch. When someone outside
   must approve the change, size it the way they ask. Every extra MR costs a CI round, a worktree on disk and one
   more state to carry across compactions: a project landing about a hundred MRs a day ended with thousands of

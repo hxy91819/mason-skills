@@ -12,7 +12,7 @@ The configuration format is `version: 2`. When migrating, move flat `agents.<ali
 
 User configuration can add `projects: {<project-id>: {min_difficulty: medium}}`, with values `simple`, `medium`, or `complex`. The project ID follows `--project` resolution: in ID mode it defaults to the project owning the target environment, in path mode to the current project. When not configured, the original difficulty is kept; when below the floor it is raised automatically, and route, model, and title are chosen by the actual difficulty.
 
-The project floor applies only to work threads (default `--purpose work`). Review threads use `--purpose review` to be exempt from the project floor and are routed by the requested difficulty. Redispatch keeps the original purpose and requested difficulty.
+The project floor applies only to work threads (default `--purpose work`). For reviews, use `--purpose review --review-of <delivery-id>`. The dispatcher controls difficulty and counts rounds by delivery across callers and commits. Redispatch restores the delivery and round. A replacement for a failed attempt reuses its round. The ledger keeps the latest thread ID per round in `review_rounds` beyond the live window.
 
 `selection`, the ledger and dispatch events all record `purpose`. `selection.difficulty` and the ledger's `difficulty` are the actual difficulty; `requested_difficulty` keeps the original request. The raise notice appears both on stderr and in `selection.warnings`, and is visible in dry-run too. Historical statistics count by actual difficulty.
 

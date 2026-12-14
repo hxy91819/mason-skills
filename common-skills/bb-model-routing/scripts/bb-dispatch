@@ -157,6 +157,10 @@ LEGACY_GOAL_PROMPT_PREFIX = (
     "that captures the task and its acceptance criteria below. Then carry out the full task "
     "and mark the Goal complete only once its acceptance criteria are met.\n\n"
 )
+WORKER_REVIEW = (
+    "Before delivering code changes, dispatch your own review via $autoreview (up to two rounds) "
+    "and include the conclusion in your final reply instead of asking the parent to dispatch it.\n"
+)
 REPORT_PROTOCOL = (
     "When your turn ends, BB automatically delivers your final reply to the parent thread; every message you send it "
     "mid-turn with `bb thread tell` wakes or interrupts it. "
@@ -331,8 +335,10 @@ def save_ledger(path, data, strict=False):
 
 
 @contextlib.contextmanager
-def ledger_lock(path):
-    """Serialize ledger read-modify-write across processes; failing to get the lock only warns and never blocks dispatch."""
+def ledger_lock(path, *, required=False):
+    """Serialize ledger read-modify-write across processes; review accounting requires exclusive access."""
+    if required and fcntl is None:
+        raise DispatchError("Review dispatch requires ledger locking.")
     handle = None
     if fcntl is not None:
         try:
@@ -348,10 +354,12 @@ def ledger_lock(path):
                         raise TimeoutError(f"waited more than {LEDGER_LOCK_WAIT_SECONDS}s")
                     time.sleep(0.05)
         except Exception as exc:
-            print(f"warning: ledger lock failed (continuing without it): {exc}", file=sys.stderr)
             if handle is not None:
                 handle.close()
                 handle = None
+            if required:
+                raise DispatchError(f"cannot lock review ledger: {exc}") from exc
+            print(f"warning: ledger lock failed (continuing without it): {exc}", file=sys.stderr)
     try:
         yield
     finally:
@@ -385,7 +393,7 @@ def append_events(ledger_path, events):
 def update_ledger(path, mutate, strict=False):
     """Reread and rewrite the ledger under the lock so concurrent dispatches and write-backs never overwrite each other;
     review events returned by mutate are then appended to the log."""
-    with ledger_lock(path):
+    with ledger_lock(path, required=strict):
         ledger = load_ledger(path, strict=strict)
         events = mutate(ledger)
         save_ledger(path, ledger, strict=strict)
@@ -453,6 +461,10 @@ def append_ledger_entry(ledger, entry, max_live=MAX_LIVE_ENTRIES, now=None):
         if excess > 0 and old:
             if isinstance(item, dict):
                 rollup_entry(rollups, item)
+                if item.get("review_of") and item.get("outcome") in FAILED_OUTCOMES:
+                    rounds = ledger["review_rounds"][item["review_of"]]
+                    if rounds.get(str(item["review_round"])) == item["id"]:
+                        del rounds[str(item["review_round"])]
             excess -= 1
         else:
             kept.append(item)
@@ -1390,6 +1402,12 @@ def restore_redispatch(args, call, source_id, thread):
     args.difficulty = difficulty
     if entry.get("purpose") in PURPOSES:
         args.purpose = entry["purpose"]
+    if args.purpose == "review":
+        if entry.get("review_of") and args.review_of is not None and args.review_of.strip() != entry["review_of"]:
+            raise DispatchError("--redispatch cannot change --review-of.")
+        args.review_of = string(entry.get("review_of") or args.review_of, "--review-of").strip()
+        args.review_round = entry.get("review_round")
+        args.difficulty = "simple"
     if difficulty == ADVISOR_ROUTE:
         args.purpose = "advise"
         # A named advisor stays named: redispatch retries it rather than picking another advisor.
@@ -1789,7 +1807,7 @@ def overlay_clear_command(args):
 
 
 def normalize_purpose(args):
-    """Advisor dispatches route by defaults.advisor, so the advisor route takes the place of a difficulty."""
+    """Resolve purpose-specific routing before applying work-only project floors."""
     advisor = getattr(args, "advisor", None)
     if advisor is not None and args.fallback_from is not None:
         raise DispatchError("--fallback-from cannot be combined with --advisor.")
@@ -1797,11 +1815,31 @@ def normalize_purpose(args):
         return
     if advisor is not None and args.purpose != "advise":
         raise DispatchError("--advisor requires --purpose advise.")
+    if args.purpose == "review":
+        if args.difficulty not in (None, "simple"):
+            raise DispatchError("--purpose review fixes --difficulty at simple; omit it or pass simple.")
+        args.difficulty = "simple"
+        args.review_of = string(args.review_of, "--review-of").strip()
+    elif args.review_of is not None:
+        raise DispatchError("--review-of requires --purpose review.")
     if args.purpose != "advise":
         return
     if args.difficulty not in (None, ADVISOR_ROUTE):
         raise DispatchError("--purpose advise routes by defaults.advisor; do not pass --difficulty.")
     args.difficulty = ADVISOR_ROUTE
+
+
+def review_round(args, ledger):
+    # Keep only the latest attempt per round, even after live entries roll off.
+    rounds = ledger.get("review_rounds", {}).get(args.review_of, {})
+    if args.redispatch and args.review_round:
+        return args.review_round
+    failed = {e["id"] for e in ledger["entries"] if isinstance(e, dict) and e.get("outcome") in FAILED_OUTCOMES}
+    for number in (1, 2):
+        thread = rounds.get(str(number))
+        if not thread or thread in failed:
+            return number
+    raise DispatchError(f"{args.review_of} 已满 2 轮（首审加一次增量复审），由调用方自行核实收尾")
 
 
 def dispatch(args, call=bb, now=None):
@@ -1831,7 +1869,14 @@ def dispatch(args, call=bb, now=None):
             provider_model_scopes(agents)
         with concurrency_lock() if configured and not args.dry_run else contextlib.nullcontext():
             slots = ConcurrencySlots(call, read_only=args.dry_run) if configured else None
-            result = dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay)
+            # Serialize review selection through spawn and persistence without blocking other ledger users.
+            path = ledger_path_from(args)
+            review = args.purpose == "review"
+            lock = ledger_lock(path.with_name(path.name + ".review"), required=True)
+            with lock if review and not args.dry_run else contextlib.nullcontext():
+                if review:
+                    args.review_round = review_round(args, load_ledger(path, strict=True))
+                result = dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay)
     except DispatchError:
         emit_warnings(overlay_warnings)
         raise
@@ -2041,6 +2086,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     if notifications not in PARENT_NOTIFICATION_MODES:
         raise DispatchError(f"parent_notifications must be one of {'/'.join(PARENT_NOTIFICATION_MODES)}, got {notifications!r}")
     protocol = REPORT_PROTOCOL if notifications == "auto" else QUIET_REPORT_PROTOCOL
+    if args.purpose == "work":
+        protocol = WORKER_REVIEW + protocol
     raw_prompt = getattr(args, "no_report_protocol", False)
     report = parent.get("id") and not raw_prompt
     task = args.task + REPORT_PROTOCOL_ANCHOR + protocol if report else args.task
@@ -2076,6 +2123,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             plan.setdefault("warnings", []).append(
                 f"temporary routing overlay expired at {overlay['expires_at']}; routing by the main config. "
                 f"Remove it with --overlay-clear or renew it only if the user asks.")
+    if args.purpose == "review":
+        plan.update(review_of=args.review_of, review_round=args.review_round)
     if escalate_from:
         plan["escalated_from"] = escalate_from
     if unknown:
@@ -2091,7 +2140,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
         return {"dry_run": True, "selection": plan, "argv": ["bb", *command, "--json"]}
 
     def persist(extra_cooldowns=(), entry=None):
-        """Merge this run's outcomes, cooldowns and new entry into the latest ledger and record review events; write failures only warn."""
+        """Merge this run's outcomes, cooldowns and new entry into the latest ledger and record review events."""
         def apply(fresh):
             events = []
             entries = {item.get("id"): item for item in fresh.get("entries", []) if isinstance(item, dict)}
@@ -2117,6 +2166,10 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                 if routing_mode in ("load-balance", "weighted-load-balance") and advisor is None:
                     skipped_aliases = {item["agent"] for item in attempts}
                     advance_swrr(fresh, route, candidate_weights, full_chain, alias, skipped_aliases)
+                if args.purpose == "review":
+                    rounds = fresh.setdefault("review_rounds", {}).setdefault(args.review_of, {})
+                    rounds[str(args.review_round)] = entry["id"]
+                    entry.update(review_of=args.review_of, review_round=args.review_round)
                 append_ledger_entry(fresh, entry, now=now)
                 # The review log outlives the live window and must link dispatch chains and grading reasons, so it carries the same minimal facts.
                 extra = {k: entry[k] for k in ("purpose", "parent_thread", "reasoning", "task_chars", "unknown", "escalated_from", "overlay", "advisor")
@@ -2128,6 +2181,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                                **extra, **({"diverted": diverted} if diverted else {}),
                                **({"quota_diverted": len(quota_diverted)} if quota_diverted else {})})
             return events
+        if args.purpose == "review":
+            return update_ledger(lpath, apply, strict=True)
         try:
             return update_ledger(lpath, apply, strict=False)
         except Exception as exc:
@@ -2156,6 +2211,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             raise DispatchError(f"creation response lacks a thread ID; concurrency reservation {reservation['id']} kept. Query threads first.")
         reservation["thread"] = str(created_id)
         slots.save()
+    if args.purpose == "review" and not created_id:
+        raise DispatchError("Review creation response lacks a thread ID; check BB before retrying.")
     entry = None
     if created_id:
         entry = {
@@ -2202,8 +2259,9 @@ def parser():
     p.add_argument("--ledger", default=os.environ.get("BB_DISPATCH_LEDGER_PATH", str(Path.home() / ".cache/bb-dispatch/ledger.json")), help="run ledger and circuit-breaker cache path; can also be set via BB_DISPATCH_LEDGER_PATH")
     p.add_argument("--difficulty", choices=["simple", "medium", "complex"], help="task difficulty; grading criteria in SKILL.md \"Judgment and invocation\"")
     p.add_argument("--purpose", choices=PURPOSES, default="work",
-                   help="dispatch purpose, default work; review skips the project minimum difficulty and routes by the requested difficulty; "
+                   help="dispatch purpose, default work; review always uses simple and requires --review-of; "
                         "advise routes by defaults.advisor instead of a difficulty, for consulting and proposing plans")
+    p.add_argument("--review-of", metavar="DELIVERY", help="stable review identifier (repository#MR or branch) shared across initial and incremental review")
     p.add_argument("--advisor", metavar="ALIAS", help="with --purpose advise: use this advisor from defaults.advisor instead of the configured selection; never falls back to another advisor")
     p.add_argument("--task", help="task goal, scope and acceptance requirements")
     p.add_argument("--escalate-from", metavar="THREAD_ID", help="ID of an earlier thread where the same task failed or needed rework; recorded in the ledger")

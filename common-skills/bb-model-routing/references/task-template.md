@@ -27,7 +27,6 @@ A checklist for `--task` when the child thread changes and delivers code. Keep t
 ## Delivery and verification
 - Verification: <how to actually operate or run it locally; pages and identities needing screenshots; check commands>
 - Before pushing: run the project's required fast local checks first (the entry point specified in the project AGENTS.md), push only after they pass; CI is only a backstop.
-- Independent review split: <the parent thread dispatches independent review after acceptance, or the child thread dispatches it via autoreview before committing (pick one, do not stack both; at most 2 rounds inside the child thread)>
 - Release / commit: <whether to release, commit message prefix, whether to push, add only files you changed>
 - Where temporary scripts and artifacts go, and whether to delete them before delivery.
 

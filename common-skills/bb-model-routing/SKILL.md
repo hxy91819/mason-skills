@@ -33,7 +33,7 @@ bb-dispatch --purpose advise --task '<question, known facts, and the form of ans
 bb-dispatch --purpose advise --advisor fable --task '...'
 ```
 
-The user can configure the minimum difficulty for work threads in `projects.<BB-project-ID>.min_difficulty`. Review threads pass `--purpose review` to be exempt from the project floor and are routed by the requested difficulty. See [Configuration and dispatch](references/dispatch.md#project-minimum-difficulty).
+The user can configure the minimum difficulty for work threads in `projects.<BB-project-ID>.min_difficulty`. For reviews, use `--purpose review --review-of <delivery-id>`. The dispatcher controls difficulty and counts rounds by delivery across callers and commits. See [Configuration and dispatch](references/dispatch.md#project-minimum-difficulty).
 
 ```bash
 bb-dispatch --difficulty simple --task 'Verify the login flow against the existing cases in tests/; fix failures until they pass'

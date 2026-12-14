@@ -136,9 +136,59 @@ environments:
         self.assertEqual(entry['purpose'], 'work')
         self.assertEqual((entry['difficulty'], entry['requested_difficulty']), ('medium', 'simple'))
 
+    def review(self, key="repo#1", *extra):
+        args = m.parser().parse_args(["--config", str(self.config), "--ledger", str(self.ledger),
+                                      "--purpose", "review", "--review-of", key, "--task", "review", *extra])
+        return m.dispatch(args, self.fake)
+
+    def test_review_validation_and_budget(self):
+        for key in (None, "  "):
+            args = self.args("--purpose", "review")
+            args.review_of = key
+            with self.assertRaisesRegex(m.DispatchError, "--review-of"):
+                m.dispatch(args, self.fake)
+        for level in ("medium", "complex"):
+            with self.assertRaisesRegex(m.DispatchError, "simple"):
+                self.review("repo#1", "--difficulty", level)
+        preview = self.review("repo#1", "--dry-run")
+        self.assertNotIn("$autoreview", preview["argv"][preview["argv"].index("--prompt") + 1])
+        self.assertEqual(self.review()["selection"]["difficulty"], "simple")
+        self.assertEqual(self.review()["selection"]["review_round"], 2)
+        with self.assertRaisesRegex(m.DispatchError, "已满 2 轮"):
+            self.review(" repo#1 ")
+        self.assertEqual(self.spawn_counter, 2)
+        self.assertEqual(self.review("repo#2")["selection"]["review_round"], 1)
+
+    def test_concurrent_reviews_share_the_last_round(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.review()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [pool.submit(self.review) for _ in range(2)]
+        self.assertEqual(sum(r.exception() is None for r in results), 1)
+        self.assertIn("已满 2 轮", str(next(r.exception() for r in results if r.exception())))
+        self.assertEqual(self.spawn_counter, 2)
+
+    def test_review_budget_survives_rollup(self):
+        self.review()
+        self.review()
+        ledger = m.load_ledger(self.ledger)
+        m.append_ledger_entry(ledger, {"id": "other", "ts": 10**10}, max_live=1, now=10**10)
+        m.save_ledger(self.ledger, ledger)
+        with self.assertRaisesRegex(m.DispatchError, "已满"):
+            self.review()
+
+    def test_failed_review_replacement_only_reuses_once(self):
+        tid = self.review()["thread_id"]
+        m.record_outcome_command(self.args("--record-outcome", tid, "--outcome", "failed"))
+        self.assertEqual(self.review()["selection"]["review_round"], 1)
+        self.assertEqual(self.review()["selection"]["review_round"], 2)
+        with self.assertRaisesRegex(m.DispatchError, "已满"):
+            self.review()
+
     def test_review_skips_project_floor_and_records_purpose(self):
         self.project_floor('medium')
-        result = m.dispatch(self.args('--purpose', 'review'), self.fake)
+        result = m.dispatch(self.args('--purpose', 'review', '--review-of', 'repo#1'), self.fake)
         selection = result['selection']
         self.assertEqual(selection['purpose'], 'review')
         self.assertEqual(selection['difficulty'], 'simple')
@@ -191,7 +241,7 @@ environments:
         prompt = spawn[spawn.index('--prompt') + 1]
         self.assertEqual(prompt, preview['argv'][preview['argv'].index('--prompt') + 1])
         self.assertNotIn('`create_goal`', prompt)
-        self.assertTrue(prompt.endswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
+        self.assertTrue(prompt.endswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL))
         self.assertFalse(result['selection']['goal_requested'])
 
         raw = m.dispatch(self.args('--no-report-protocol', '--dry-run'), self.fake)
@@ -270,7 +320,7 @@ environments:
         for index in range(8):
             task = f'linked task {index}'
             first = m.dispatch(self.args('--task', task, '--dry-run'), self.fake)
-            self.assertEqual(prompt(first), task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+            self.assertEqual(prompt(first), task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
             # Redispatch copies the task from the child's first message: no double append, same candidate order and title.
             copied = m.dispatch(self.args('--task', prompt(first), '--dry-run'), self.fake)
             self.assertEqual(prompt(copied), prompt(first))
@@ -286,7 +336,7 @@ environments:
             with self.subTest(copied_task=copied_task):
                 copied = m.dispatch(self.args('--task', copied_task, '--dry-run'), self.fake)
                 prompt = copied['argv'][copied['argv'].index('--prompt') + 1]
-                self.assertEqual(prompt, 'linked task' + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+                self.assertEqual(prompt, 'linked task' + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
                 self.assertNotIn('回报方式', prompt)
                 self.assertEqual(copied['selection']['title'], expected['selection']['title'])
                 self.assertEqual(copied['selection']['candidates'], expected['selection']['candidates'])
@@ -375,7 +425,7 @@ environments:
         result = m.dispatch(self.args('--project', 'other', '--environment', str(workspace), '--dry-run'), self.fake)
         self.assertEqual(result['argv'][result['argv'].index('--parent-thread') + 1], 'parent')
         self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1],
-                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
 
     def test_environment_in_another_project_keeps_parent_and_report_protocol(self):
         def other_project(*args):
@@ -390,7 +440,7 @@ environments:
         self.assertEqual(result['selection']['project'], 'other')
         self.assertEqual(result['argv'][result['argv'].index('--parent-thread') + 1], 'parent')
         self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1],
-                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
 
     def test_agent_override_is_rejected_before_calling_bb(self):
         import contextlib
@@ -1139,7 +1189,7 @@ environments:
         respawn = [call for call in self.calls if call[:2] == ('thread', 'spawn')][-1]
         self.assertEqual(respawn[respawn.index('--environment') + 1], 'env_other')
         self.assertEqual(respawn[respawn.index('--parent-notifications') + 1], 'stuck')
-        self.assertEqual(respawn[respawn.index('--prompt') + 1], task + m.REPORT_PROTOCOL_ANCHOR + m.QUIET_REPORT_PROTOCOL)
+        self.assertEqual(respawn[respawn.index('--prompt') + 1], task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.QUIET_REPORT_PROTOCOL)
         self.assertIn(('thread', 'log', tid, '--all'), self.calls)
         self.assertEqual(self.ledger_entry(result['result']['thread']['id'])['escalated_from'], tid)
         self.assertNotIn('keep the full task', self.ledger.read_text())
@@ -1175,7 +1225,7 @@ environments:
 
     def test_redispatch_keeps_review_purpose_exempt_from_project_floor(self):
         self.project_floor('medium')
-        tid = m.dispatch(self.args('--purpose', 'review'), self.fake, now=1000)['result']['thread']['id']
+        tid = m.dispatch(self.args('--purpose', 'review', '--review-of', 'repo#1'), self.fake, now=1000)['result']['thread']['id']
         spawn = next(call for call in self.calls if call[:2] == ('thread', 'spawn'))
         self.requests[tid] = [{'type': 'client/turn/requested', 'data': {'source': 'spawn', 'input': [
             {'type': 'text', 'text': spawn[spawn.index('--prompt') + 1]},
@@ -1188,6 +1238,8 @@ environments:
             self.assertEqual(m.main(), 0)
         selection = json.loads(out.getvalue())['selection']
         self.assertEqual((selection['purpose'], selection['difficulty']), ('review', 'simple'))
+        self.assertEqual((selection['review_of'], selection['review_round']), ('repo#1', 1))
+        self.assertEqual(self.review()['selection']['review_round'], 2)
 
     def test_redispatch_requires_known_difficulty_and_initial_spawn_text(self):
         tid = m.dispatch(self.args(), self.fake, now=1000)['result']['thread']['id']
@@ -1942,7 +1994,7 @@ environments:
         again = m.dispatch(self.redispatch_args(linked, '--dry-run'), with_parent, now=1100)
         prompt = again['argv'][again['argv'].index('--prompt') + 1]
         self.assertNotIn('`create_goal`', prompt)
-        self.assertTrue(prompt.endswith(task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
+        self.assertTrue(prompt.endswith(task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL))
 
     def worker_task(self, task):
         return m.parser().parse_args(['--config', str(self.config), '--ledger', str(self.ledger),

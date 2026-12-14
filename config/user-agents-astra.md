@@ -4,7 +4,6 @@ alwaysApply: true
 ---
 1. Add decision-oriented comments only when the code cannot clearly convey the reasoning. Comments should explain why a design choice was made, so the rationale remains understandable without consulting commit history.
 2. Ignore all Crabbox skills unless the user explicitly asks you to use them.
-3. Do not impose a global invocation-count limit on `autoreview`. Follow the selected `autoreview` skill's convergence and scope-governor rules, stopping when the review is clean or further work is blocked or out of scope.
 4. Write tests that verify observable behavior, not implementation details.
 5. Keep responses concise, direct, and non-repetitive.
 6. 使用简体中文与用户沟通（此优先级比任何仓库的沟通语言都高）
