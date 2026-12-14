@@ -48,7 +48,7 @@
 
 | 配置项 | 作用 | 本机取值 | 建议改进方式 | 状态 |
 |---|---|---|---|---|
-| `PI_CACHE_RETENTION=long`（环境变量） | 对支持的 provider 启用较长的 prompt cache 保留 | 已在 `~/.bashrc` 导出 `long` | 保持设置。实测（抓取请求体）：Anthropic Messages 路由，未设置时 `cache_control` 无 `ttl`（默认 5 分钟），设置后带 `ttl: "1h"`；OpenAI 兼容路由，设置后发 `prompt_cache_key` 与 `prompt_cache_retention: "24h"`，不发 Anthropic 风格 `ttl`。BB 守护进程启动的 Pi 不读 shell 启动文件，需把变量放进守护进程环境 | 已验证（请求体）；BB 内生效**待验证** |
+| `PI_CACHE_RETENTION=long`（环境变量） | 对支持的 provider 启用较长的 prompt cache 保留 | 已在 `~/.bashrc` 导出 `long` | 保持设置。实测（抓取请求体）：Anthropic Messages 路由，未设置时 `cache_control` 无 `ttl`（默认 5 分钟），设置后带 `ttl: "1h"`；OpenAI 兼容路由，设置后发 `prompt_cache_key` 与 `prompt_cache_retention: "24h"`，不发 Anthropic 风格 `ttl`。BB 里的 Pi 由插件宿主启动，只放行白名单环境变量（`BB_PI_BRIDGE_COMMAND`、`BB_PI_BRIDGE_ARGS`），仅在守护进程里设置不会传到 Pi，需要改 provider-pi 插件 | 已验证（请求体）；BB 内生效**待验证** |
 | models.json `compat.supportsLongCacheRetention` | 声明该 provider 是否支持长缓存；默认按 provider 与 URL 自动检测 | 未显式设置 | Anthropic Messages 路由实测已发出 `ttl: "1h"`，无需显式设置。OpenAI 兼容协议转发 Claude 的路由发的是 OpenAI 风格字段，网关是否转换成 Anthropic 缓存标记需看上游 `cache_read_input_tokens` | 文档；OpenAI 兼容路由转换：**待验证** |
 | models.json `compat.sendSessionAffinityHeaders` | 发送会话亲和头，让同一会话落到同一副本以提高缓存命中 | 自建网关路由已开启 | 网关背后有多副本时开启；单副本无意义 | 文档 |
 | models.json `compat.forceAdaptiveThinking` | 对要求自适应思考格式的 Claude 路由强制该格式 | 相关路由已开启 | 新一代 Claude 通过自建网关接入时，先看是否需要；官方目录内的模型已内置该元数据，通常不用手设 | 文档 |
@@ -69,7 +69,21 @@
 
 第三方 Pi 包不在本文推荐范围内：没有逐个审过的包不写进清单。
 
-## 六、升级后核对清单
+## 六、上下文窗口
+
+宿主和网关暴露的窗口上限，常常大于实际值得用的窗口：窗口越满，单轮成本和延迟越高，长上下文后半段的召回也更差。通行做法是**手动把窗口限制在远小于上限的值**，再让自动压缩兜底。
+
+| 模型族 | 窗口取值原则 | 本机现状 | 建议改进方式 |
+|---|---|---|---|
+| 标称 1M 的模型（Claude、DeepSeek、GLM 等） | 手动限制到约 400k，不论哪家模型 | Claude 自动压缩窗口为 500k；Pi 里经 cliproxy 的 Claude 与 DeepSeek 为 400k，经 magpie 的 Claude、DeepSeek、GLM 仍为 1M 上下 | 把 Claude 的 `autoCompactWindow` 与 Pi 里各 1M 条目统一收敛到 400k；同一模型经不同路由出现不同窗口时，以较小者为准 |
+| GPT Sol 系列 | 官方推荐 500k | Pi 与 Codex 目录均为 500k | 保持。Codex 目录另有 `max_context_window`（872k）与有效比例 95%，不要把最大值当默认值 |
+| GPT Astra 系列 | 272k | Codex 目录为 272k；Pi 里同系列的上一代条目为 500k | 以 Codex 目录为准，把 Pi 里的 Astra 条目改成 272k |
+| Grok | 提供 256k 与 500k 两档别名 | 两档均有 | 优先用带 `@500k` 的别名；256k 档只在 500k 档不可用时使用 |
+| 其他 1M 模型的自动压缩阈值 | 约 270k | Codex 目录里这类模型的 `auto_compact_token_limit` 多为 270k | 与上面“约 400k”并存：窗口是上限，自动压缩阈值是触发点，触发点更小才能在到达上限前压缩 |
+
+Sol 的 500k 与 Astra 的 272k 是用户给出的官方推荐值，其余为本机目录实测。窗口取值随厂商调整，换代时以官方文档为准，先改 Codex 目录，再同步 Pi 的 `models.json`，避免两份目录取值不一致。
+
+## 七、升级后核对清单
 
 模型或宿主升级后依次运行，只读，不改配置：
 
@@ -89,9 +103,9 @@ grep -E 'defaultModel|modelThinkingLevels' ~/.pi/agent/settings.json
 pi list
 ```
 
-核对要点：写死的模型 ID 是否仍在目录里；按模型 ID 建的表里有没有已下线的条目；缓存相关项是否还被网关透传。
+核对要点：同一模型在 Pi 与 Codex 目录里的窗口取值是否一致；写死的模型 ID 是否仍在目录里；按模型 ID 建的表里有没有已下线的条目；缓存相关项是否还被网关透传。
 
-## 七、验证方法与已得结果
+## 八、验证方法与已得结果
 
 - **subagent 别名：** 设 `CLAUDE_CODE_SUBAGENT_MODEL=opus`，主会话用 Sonnet，让它派一个 subagent，再看 `claude -p --output-format json` 结果里的 `modelUsage`。已验证：出现 Sonnet 与当前 Opus 两个条目。
 - **Pi 缓存字段：** 用 Pi 自带的 `provider-payload` 示例扩展（`pi -p -e <路径>`）把请求体写入 `.pi/provider-payload.log`，比较设置前后 `cache_control.ttl`、`prompt_cache_*` 字段。已验证，见第五节。
