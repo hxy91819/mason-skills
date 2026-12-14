@@ -48,7 +48,7 @@
 
 | 配置项 | 作用 | 本机取值 | 建议改进方式 | 状态 |
 |---|---|---|---|---|
-| `PI_CACHE_RETENTION=long`（环境变量） | 对支持的 provider 启用较长的 prompt cache 保留 | 已在 `~/.bashrc` 导出 `long` | 保持设置。实测（抓取请求体）：Anthropic Messages 路由，未设置时 `cache_control` 无 `ttl`（默认 5 分钟），设置后带 `ttl: "1h"`；OpenAI 兼容路由，设置后发 `prompt_cache_key` 与 `prompt_cache_retention: "24h"`，不发 Anthropic 风格 `ttl`。BB 里的 Pi 由插件宿主启动，只放行白名单环境变量（`BB_PI_BRIDGE_COMMAND`、`BB_PI_BRIDGE_ARGS`），仅在守护进程里设置不会传到 Pi，需要改 provider-pi 插件 | 已验证（请求体）；BB 内生效**待验证** |
+| `PI_CACHE_RETENTION=long`（环境变量）；BB 内用 provider-pi 的 `promptCacheRetention` 设置 | 对支持的 provider 启用较长的 prompt cache 保留 | 终端：已在 `~/.bashrc` 导出 `long`。BB：插件设置项已实现（`default`/`long`，默认 `default`），在 fork 分支 `feature/provider-pi-cache-retention`，待聚合构建部署后可用 | 终端里保持环境变量；BB 里部署后把设置选为 `long`，下一个 Pi 会话生效，无需重启。BB 启动 Pi 时只放行白名单环境变量，该插件已把 `PI_CACHE_RETENTION` 加入白名单，选 `default` 时不会覆盖宿主已设的值。实测（抓取请求体）：Anthropic Messages 路由，未设置时 `cache_control` 无 `ttl`（默认 5 分钟），设置后带 `ttl: "1h"`；OpenAI 兼容路由，设置后发 `prompt_cache_key` 与 `prompt_cache_retention: "24h"`，不发 Anthropic 风格 `ttl` | 终端：已验证（请求体）；BB 内：插件测试通过，部署后实测**待验证** |
 | models.json `compat.supportsLongCacheRetention` | 声明该 provider 是否支持长缓存；默认按 provider 与 URL 自动检测 | 未显式设置 | Anthropic Messages 路由实测已发出 `ttl: "1h"`，无需显式设置。OpenAI 兼容协议转发 Claude 的路由发的是 OpenAI 风格字段，网关是否转换成 Anthropic 缓存标记需看上游 `cache_read_input_tokens` | 文档；OpenAI 兼容路由转换：**待验证** |
 | models.json `compat.sendSessionAffinityHeaders` | 发送会话亲和头，让同一会话落到同一副本以提高缓存命中 | 自建网关路由已开启 | 网关背后有多副本时开启；单副本无意义 | 文档 |
 | models.json `compat.forceAdaptiveThinking` | 对要求自适应思考格式的 Claude 路由强制该格式 | 相关路由已开启 | 新一代 Claude 通过自建网关接入时，先看是否需要；官方目录内的模型已内置该元数据，通常不用手设 | 文档 |
@@ -109,4 +109,4 @@ pi list
 
 - **subagent 别名：** 设 `CLAUDE_CODE_SUBAGENT_MODEL=opus`，主会话用 Sonnet，让它派一个 subagent，再看 `claude -p --output-format json` 结果里的 `modelUsage`。已验证：出现 Sonnet 与当前 Opus 两个条目。
 - **Pi 缓存字段：** 用 Pi 自带的 `provider-payload` 示例扩展（`pi -p -e <路径>`）把请求体写入 `.pi/provider-payload.log`，比较设置前后 `cache_control.ttl`、`prompt_cache_*` 字段。已验证，见第五节。
-- **仍待验证：** 1 小时缓存在上游是否真正命中（空闲超过 5 分钟后再请求，看 `cache_read_input_tokens` 是否仍大于 0）；Pi 在 BB 内启动时是否读到该环境变量；OpenAI 兼容路由的缓存字段是否被网关转换。
+- **仍待验证：** 1 小时缓存在上游是否真正命中（空闲超过 5 分钟后再请求，看 `cache_read_input_tokens` 是否仍大于 0）；部署插件后，BB 内的 Pi 请求是否带 `ttl: "1h"`；OpenAI 兼容路由的缓存字段是否被网关转换。
