@@ -75,13 +75,13 @@
 
 | 模型族 | 窗口取值原则 | 本机现状 | 建议改进方式 |
 |---|---|---|---|
-| 标称 1M 的模型（Claude、DeepSeek、GLM 等） | 手动限制到约 400k，不论哪家模型 | Claude 自动压缩窗口为 500k；Pi 里经 cliproxy 的 Claude 与 DeepSeek 为 400k，经 magpie 的 Claude、DeepSeek、GLM 仍为 1M 上下 | 把 Claude 的 `autoCompactWindow` 与 Pi 里各 1M 条目统一收敛到 400k；同一模型经不同路由出现不同窗口时，以较小者为准 |
-| GPT Sol 系列 | 官方推荐 500k | Pi 与 Codex 目录均为 500k | 保持。Codex 目录另有 `max_context_window`（872k）与有效比例 95%，不要把最大值当默认值 |
-| GPT Astra 系列 | 272k | Codex 目录为 272k；Pi 里同系列的上一代条目为 500k | 以 Codex 目录为准，把 Pi 里的 Astra 条目改成 272k |
+| 标称 1M 的模型（Claude、DeepSeek、GLM 等） | 手动限制到约 400k，不论哪家模型 | 已收敛：Claude 的 `autoCompactWindow` 为 400k；Pi 里经 cliproxy 与 magpie 的此类条目均为 400k | 新增此类模型时按 400k 建条目；未写 `contextWindow` 的条目会落到 Pi 的默认小窗口，必须显式写 |
+| GPT Sol / Terra 系列 | 500k（Codex 官方目录，6.1 及以后） | Pi 与 Codex 目录均为 500k | 保持。更早的 Sol（6、5.6）官方目录是 272k，别套用。目录另有 `max_context_window`（872k）与有效比例 95%，不要把最大值当默认值 |
+| GPT Astra 系列 | 272k（Codex 官方目录，各代一致） | Codex 目录为 272k；Pi 里 `gpt-6.2-astra` 曾误为 500k，已改为 272k | 以 Codex 官方目录为准同步 Pi |
 | Grok | 提供 256k 与 500k 两档别名 | 两档均有 | 优先用带 `@500k` 的别名；256k 档只在 500k 档不可用时使用 |
-| 其他 1M 模型的自动压缩阈值 | 约 270k | Codex 目录里这类模型的 `auto_compact_token_limit` 多为 270k | 与上面“约 400k”并存：窗口是上限，自动压缩阈值是触发点，触发点更小才能在到达上限前压缩 |
+| 其他 1M 模型的自动压缩阈值 | 约 270k | Codex 目录里这类模型的 `auto_compact_token_limit` 多为 270k | 窗口是上限，自动压缩阈值是触发点；触发点更小才能在到达上限前压缩 |
 
-Sol 的 500k 与 Astra 的 272k 是用户给出的官方推荐值，其余为本机目录实测。窗口取值随厂商调整，换代时以官方文档为准，先改 Codex 目录，再同步 Pi 的 `models.json`，避免两份目录取值不一致。
+Sol/Terra 500k 与 Astra 272k 已对照 Codex 自带的官方模型目录（`~/.codex/models_cache.json`）核实；其余为本机目录实测。窗口取值随厂商调整，换代时以官方文档为准，先改 Codex 目录，再同步 Pi 的 `models.json`，避免两份目录取值不一致。
 
 ## 七、升级后核对清单
 
