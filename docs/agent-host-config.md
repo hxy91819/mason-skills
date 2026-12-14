@@ -17,8 +17,8 @@
 
 | 配置项 | 作用 | 本机取值 | 建议改进方式 | 状态 |
 |---|---|---|---|---|
-| `env.CLAUDE_CODE_SUBAGENT_MODEL`（`settings.json`） | 强制所有 subagent 用指定模型，无视调用时传的 `model`；用来禁止 subagent 用高成本模型 | 写死某个 Opus 版本 ID | 改成别名 `opus`，新版 Opus 发布后自动使用。若网关只认完整 ID，别名会解析失败，则保持写死 ID，并在升级核对时更新。`fork` 类型 subagent 始终继承主会话模型，不受此变量约束 | 写死 ID：已验证；别名：**待验证** |
-| `model` | 主会话默认模型 | 写死 ID，带 `[1m]` 长上下文后缀 | 优先用别名（如 `opus[1m]`）；写死 ID 时每次换代手动更新 | 别名：**待验证** |
+| `env.CLAUDE_CODE_SUBAGENT_MODEL`（`settings.json`） | 强制所有 subagent 用指定模型，无视调用时传的 `model`；用来禁止 subagent 用高成本模型 | 写死某个 Opus 版本 ID | 已改成别名 `opus`，新版 Opus 发布后自动使用（经自建网关实测，主会话为 Sonnet 时 subagent 解析为当前 Opus）。`fork` 类型 subagent 始终继承主会话模型，不受此变量约束 | 已验证 |
+| `model` | 主会话默认模型 | 别名 `opus[1m]`（带长上下文后缀） | 已用别名，换代自动跟进；需要可复现时才写死 ID。默认模型选 Opus 系列 | 已验证 |
 | `promptCacheTtl` | Anthropic prompt cache 的 TTL；`1h` 对长会话和多轮工具调用更省 | `1h` | 保持 `1h`。会话间隔长、重复前缀多时收益最大；短会话为主时用默认 5 分钟即可。该项由客户端决定是否随请求发送 `cache_control.ttl`，经第三方网关时网关必须透传，否则不生效 | 配置项存在：已验证；网关透传：**待验证** |
 | `subagentPromptCacheTtl`、`ENABLE_PROMPT_CACHING_1H`、`FORCE_PROMPT_CACHING_5M` | 二进制中可见的相关名称，疑似分别控制 subagent 的缓存 TTL、强制开启 1h、强制 5 分钟 | 未设置 | 先不用。要用时在最小会话中设置后抓请求，确认 `cache_control.ttl` 是否变化再收录 | **待验证**（仅见名称） |
 | `apiKeyHelper` + `ANTHROPIC_BASE_URL` | 经自建网关取密钥与转发请求 | 指向本地网关 | 密钥只放在 helper 脚本里，不进 `settings.json`；换网关时只改这两项 | 已验证 |
@@ -48,8 +48,8 @@
 
 | 配置项 | 作用 | 本机取值 | 建议改进方式 | 状态 |
 |---|---|---|---|---|
-| `PI_CACHE_RETENTION=long`（环境变量） | 对支持的 provider 启用较长的 prompt cache 保留 | 未设置 | 建议设置。Pi 会按 provider 选择具体机制（Anthropic 风格 `cache_control.ttl`，OpenAI 风格 `prompt_cache_retention` 或 `prompt_cache_options.ttl`） | 文档 |
-| models.json `compat.supportsLongCacheRetention` | 声明该 provider 是否支持长缓存；默认按 provider 与 URL 自动检测 | 未显式设置 | 经自建网关转发的 Anthropic 模型，自动检测可能判为不支持；确认网关透传 `cache_control.ttl` 后显式设 `true`。走 OpenAI 兼容协议转发 Claude 的路由，缓存标记是否被网关转换需实测 | 文档；网关行为**待验证** |
+| `PI_CACHE_RETENTION=long`（环境变量） | 对支持的 provider 启用较长的 prompt cache 保留 | 已在 `~/.bashrc` 导出 `long` | 保持设置。实测（抓取请求体）：Anthropic Messages 路由，未设置时 `cache_control` 无 `ttl`（默认 5 分钟），设置后带 `ttl: "1h"`；OpenAI 兼容路由，设置后发 `prompt_cache_key` 与 `prompt_cache_retention: "24h"`，不发 Anthropic 风格 `ttl`。BB 守护进程启动的 Pi 不读 shell 启动文件，需把变量放进守护进程环境 | 已验证（请求体）；BB 内生效**待验证** |
+| models.json `compat.supportsLongCacheRetention` | 声明该 provider 是否支持长缓存；默认按 provider 与 URL 自动检测 | 未显式设置 | Anthropic Messages 路由实测已发出 `ttl: "1h"`，无需显式设置。OpenAI 兼容协议转发 Claude 的路由发的是 OpenAI 风格字段，网关是否转换成 Anthropic 缓存标记需看上游 `cache_read_input_tokens` | 文档；OpenAI 兼容路由转换：**待验证** |
 | models.json `compat.sendSessionAffinityHeaders` | 发送会话亲和头，让同一会话落到同一副本以提高缓存命中 | 自建网关路由已开启 | 网关背后有多副本时开启；单副本无意义 | 文档 |
 | models.json `compat.forceAdaptiveThinking` | 对要求自适应思考格式的 Claude 路由强制该格式 | 相关路由已开启 | 新一代 Claude 通过自建网关接入时，先看是否需要；官方目录内的模型已内置该元数据，通常不用手设 | 文档 |
 | `settings.json` 的 `cacheWarming` | 在运行期间与空闲 30 分钟内保持缓存预热 | 默认 `idle` | 保持默认；仅当预热开销大于收益时改为 `streaming` 或 `off` | 文档 |
@@ -91,8 +91,8 @@ pi list
 
 核对要点：写死的模型 ID 是否仍在目录里；按模型 ID 建的表里有没有已下线的条目；缓存相关项是否还被网关透传。
 
-## 七、待验证项的验证方法
+## 七、验证方法与已得结果
 
-- **`CLAUDE_CODE_SUBAGENT_MODEL=opus` 是否可用：** 临时设置后启动一个会派 subagent 的最小会话，看该 subagent 实际使用的模型 ID。
-- **1 小时缓存是否真正生效：** 在网关侧或抓包查看请求里的 `cache_control.ttl`，并对比空闲超过 5 分钟后再发请求时 `cache_read_input_tokens` 是否仍大于 0。
-- **Pi 经 OpenAI 兼容协议转发 Claude 时是否保留缓存标记：** 同上，看网关转发给上游的请求体。
+- **subagent 别名：** 设 `CLAUDE_CODE_SUBAGENT_MODEL=opus`，主会话用 Sonnet，让它派一个 subagent，再看 `claude -p --output-format json` 结果里的 `modelUsage`。已验证：出现 Sonnet 与当前 Opus 两个条目。
+- **Pi 缓存字段：** 用 Pi 自带的 `provider-payload` 示例扩展（`pi -p -e <路径>`）把请求体写入 `.pi/provider-payload.log`，比较设置前后 `cache_control.ttl`、`prompt_cache_*` 字段。已验证，见第五节。
+- **仍待验证：** 1 小时缓存在上游是否真正命中（空闲超过 5 分钟后再请求，看 `cache_read_input_tokens` 是否仍大于 0）；Pi 在 BB 内启动时是否读到该环境变量；OpenAI 兼容路由的缓存字段是否被网关转换。
