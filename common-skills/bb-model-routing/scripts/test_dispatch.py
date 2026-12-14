@@ -178,6 +178,15 @@ environments:
         with self.assertRaisesRegex(m.DispatchError, "已满"):
             self.review()
 
+    def test_failed_redispatch_cannot_erase_a_completed_round(self):
+        tid = self.review()["thread_id"]
+        m.record_outcome_command(self.args("--record-outcome", tid, "--outcome", "completed"))
+        retry = m.dispatch(self.redispatch_args(tid), self.fake)["thread_id"]
+        m.record_outcome_command(self.args("--record-outcome", retry, "--outcome", "failed"))
+        self.assertEqual(self.review()["selection"]["review_round"], 2)
+        with self.assertRaisesRegex(m.DispatchError, "已满"):
+            self.review()
+
     def test_failed_review_replacement_only_reuses_once(self):
         tid = self.review()["thread_id"]
         m.record_outcome_command(self.args("--record-outcome", tid, "--outcome", "failed"))

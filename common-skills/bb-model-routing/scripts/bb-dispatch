@@ -390,10 +390,10 @@ def append_events(ledger_path, events):
         print(f"warning: review log write failed (ignored, continuing): {exc}", file=sys.stderr)
 
 
-def update_ledger(path, mutate, strict=False):
+def update_ledger(path, mutate, strict=False, *, require_lock=False):
     """Reread and rewrite the ledger under the lock so concurrent dispatches and write-backs never overwrite each other;
     review events returned by mutate are then appended to the log."""
-    with ledger_lock(path, required=strict):
+    with ledger_lock(path, required=require_lock):
         ledger = load_ledger(path, strict=strict)
         events = mutate(ledger)
         save_ledger(path, ledger, strict=strict)
@@ -461,10 +461,10 @@ def append_ledger_entry(ledger, entry, max_live=MAX_LIVE_ENTRIES, now=None):
         if excess > 0 and old:
             if isinstance(item, dict):
                 rollup_entry(rollups, item)
-                if item.get("review_of") and item.get("outcome") in FAILED_OUTCOMES:
-                    rounds = ledger["review_rounds"][item["review_of"]]
-                    if rounds.get(str(item["review_round"])) == item["id"]:
-                        del rounds[str(item["review_round"])]
+                if item.get("review_of") and item.get("outcome") not in FAILED_OUTCOMES:
+                    used = ledger.setdefault("rolled_review_rounds", {}).setdefault(item["review_of"], [])
+                    if item["review_round"] not in used:
+                        used.append(item["review_round"])
             excess -= 1
         else:
             kept.append(item)
@@ -1830,14 +1830,15 @@ def normalize_purpose(args):
 
 
 def review_round(args, ledger):
-    # Keep only the latest attempt per round, even after live entries roll off.
-    rounds = ledger.get("review_rounds", {}).get(args.review_of, {})
     if args.redispatch and args.review_round:
         return args.review_round
-    failed = {e["id"] for e in ledger["entries"] if isinstance(e, dict) and e.get("outcome") in FAILED_OUTCOMES}
+    # A failed retry cannot free a round that another attempt already delivered.
+    used = set(ledger.get("rolled_review_rounds", {}).get(args.review_of, []))
+    used.update(entry["review_round"] for entry in ledger["entries"]
+                if isinstance(entry, dict) and entry.get("review_of") == args.review_of
+                and entry.get("outcome") not in FAILED_OUTCOMES)
     for number in (1, 2):
-        thread = rounds.get(str(number))
-        if not thread or thread in failed:
+        if number not in used:
             return number
     raise DispatchError(f"{args.review_of} 已满 2 轮（首审加一次增量复审），由调用方自行核实收尾")
 
@@ -2167,8 +2168,6 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                     skipped_aliases = {item["agent"] for item in attempts}
                     advance_swrr(fresh, route, candidate_weights, full_chain, alias, skipped_aliases)
                 if args.purpose == "review":
-                    rounds = fresh.setdefault("review_rounds", {}).setdefault(args.review_of, {})
-                    rounds[str(args.review_round)] = entry["id"]
                     entry.update(review_of=args.review_of, review_round=args.review_round)
                 append_ledger_entry(fresh, entry, now=now)
                 # The review log outlives the live window and must link dispatch chains and grading reasons, so it carries the same minimal facts.
@@ -2182,7 +2181,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                                **({"quota_diverted": len(quota_diverted)} if quota_diverted else {})})
             return events
         if args.purpose == "review":
-            return update_ledger(lpath, apply, strict=True)
+            return update_ledger(lpath, apply, strict=True, require_lock=True)
         try:
             return update_ledger(lpath, apply, strict=False)
         except Exception as exc:
