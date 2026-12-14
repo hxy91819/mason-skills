@@ -20,6 +20,7 @@ This directory holds maintained repository design notes and examples. Skill sour
 | [面向 Agent 的云端执行平台复盘](agent-platform-lessons.md) | 报错写给模型读、MCP 工具设计、Skill/CLI/SDK 随站点分版本发布、控制台状态只从一处来、不可逆清单与数值时间契约；新用户体验测试与走查清单；任务书固定授权、按返工风险定档、管家少醒、合入后弄红主干的几类原因；仓库规则与知识点 |
 | [云端执行平台工程复盘](cloud-platform-lessons.md) | 同一项目 W 的工程侧：控制面、执行面、guest 与暖池的架构形状；时延花在阶段之间的等待、容量取整条链的最小值、就绪要证明能干活；环境只从主干来；新云账号头一周的时间花在哪；合入与发布链的补充；Agent 工具链的坑 |
 | [harness/](harness/) | Harness 大全：按主题收录真实项目验证过的 pre-commit、测试分层、testcontainers、迁移、覆盖率门禁和 Agent 工作面做法，附新项目接入清单；[新用户体验测试](harness/agent-new-user-trial.md)让便宜模型只凭公开入口扮演新用户的 Agent |
+| [Agent 宿主客制化配置](agent-host-config.md) | Claude Code、BB、Codex、Pi 的 subagent 模型、prompt cache TTL、权限与推荐扩展；每项带建议改进方式与验证状态，以及让配置随模型升级自动跟进的原则和升级核对清单 |
 | [recommended-global-skills.md](recommended-global-skills.md) | 推荐全局技能的准入标准与同步方式；完整清单以 `config/skill-symlinks.yaml` 为准 |
 | [authenticated HTML preview](../common-skills/local-test/references/authenticated-html-preview.md) | 单服务器 HTTPS、Cookie 登录和临时 HTML 预览；由 `local-test` 持有共享基础设施契约 |
 | [largeplan-example/](largeplan-example/) | Valid v2 two-audience example for token login |
