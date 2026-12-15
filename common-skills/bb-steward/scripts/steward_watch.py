@@ -589,8 +589,9 @@ def nudge_message(entry, sent, others):
     if others:
         lines.append(f"- {others} more; run the reconcile command to see them")
     lines.append(
-        "Handle each per bb-steward \"Closing reconciliation\": dispatch what can move now; for lines that really "
-        f"wait, write the state accurately and commit the workbook. Use only the four states: {sw.STATE_HINT}; a "
+        "Handle each per bb-steward \"Closing reconciliation\": dispatch what the user has already decided and can "
+        "move now; for lines that really wait, write the state accurately and commit the workbook. Use only the four "
+        f"states: {sw.STATE_HINT}; a "
         "waiting-on-user line needs a to-do whose Blocks cell names it; a user to-do reason starts with one of "
         f"{', '.join(sw.TODO_CATEGORIES)}. The rules are in the \"Closing reconciliation\" section of bb-steward's "
         "SKILL.md; re-read it if you have not. Reconcile command: steward_workbook.py --mode reconcile --live "
@@ -971,9 +972,9 @@ class Checker:
             listed = "\n".join(f"- {label} ← {marker}" for label, marker, _ in rows)
             try:
                 self.bb.tell(tid, f"{TAG} No descendant thread has been working for at least 2 hours, and the "
-                             "Route still has unfinished rows. Review each row now: dispatch anything that can "
-                             "move immediately and check whether the remaining waits still hold. If an `after` "
-                             "row can only be unblocked by an external event and "
+                             "Route still has unfinished rows. Review each row now: dispatch what the user has "
+                             "already decided and can move now, and check whether the remaining waits still hold. "
+                             "If an `after` row can only be unblocked by an external event and "
                              "no BB child thread will report back, choose a time to recheck and change the row "
                              "to `scheduled MM-DD HH:MM <re-check what>`. The existing `schedule_passed` "
                              "reconciliation will flag it after that time. Leave BB child-thread waits unchanged "

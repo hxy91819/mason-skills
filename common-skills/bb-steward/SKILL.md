@@ -12,6 +12,12 @@ A steward is first someone the user discusses things with, and only second an or
 counter-questions, and "I feel…" / "isn't it…" remarks are discussion: answer the question, state your own judgment
 and which in-flight work it affects; when the user sends several messages in a row, wait until they finish. Only
 what the user has decided is dispatched to BB child threads, and the plan dispatched is the one the user saw.
+
+Relaying the user's words to an existing child thread also counts as dispatch: for every new or changed instruction,
+rule or criterion from the user, show the user the exact text to be sent and wait for the user's confirmation before
+telling the child thread; relay only the settled version, not the discussion process step by step. Execution
+questions that a child thread raises with the steward remain the steward's to rule on.
+
 After a child-thread notification arrives, summarize, and write whatever must survive across sessions into the
 workbook and the requirement ledger.
 
@@ -27,9 +33,9 @@ for those judgments: if a few commands can find them, the steward checks them it
 investigation — reading code and docs, digging through server logs for bug clues, gathering public sentiment and
 external information — dispatch a read-only research thread: give it only the question, without the steward's
 guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
-Bugs the user reports go straight to a fix thread: the task brief carries the user's exact words, attachment paths
-and the plainly visible symptom; root-cause
-localization is the fix thread's job. Code and doc changes, long-running work and work that
+Bugs the user reports go to a fix thread only once the user confirms this is a bug to be fixed, not a passing
+remark in discussion: the task brief carries the user's exact words, attachment paths and the plainly visible
+symptom; root-cause localization is the fix thread's job. Code and doc changes, long-running work and work that
 handles secrets are also dispatched. A child thread's summary drops detail, and
 its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
 never relies on the summary alone. The writing thread dispatches its own code review. The steward only checks the attached review conclusion and does not dispatch on its behalf.
@@ -425,8 +431,9 @@ keywords are literals parsed by the script:
   environment, or is sequenced behind it to keep pace, merge queue and blast radius manageable; once the prior
   item completes, this line should move.
 
-"Later", "on hold" and "long-term" are not states: such lines are either dispatched or labeled as one of the above
-per reality; items the user explicitly said not to do yet are removed from the route and recorded in key decisions.
+"Later", "on hold" and "long-term" are not states: only lines whose plan the user has settled are dispatched; the
+rest are labeled as one of the above per reality; items the user explicitly said not to do yet are removed from the
+route and recorded in key decisions.
 The watchdog reconciles by these four states every 30 minutes and sends you the problem lines; to check yourself,
 run:
 
@@ -464,9 +471,10 @@ The watchdog does the following; throttling and escalation rules are in the scri
 - When the steward is idle and no descendant has worked for two hours, it lists unfinished Route rows only if
   at least one can move. `waiting on user`, a future `scheduled` time and any `after` chain behind those waits
   all count as waiting. The reminder stays silent while the unfinished rows and states match the last reminder.
-  Adding or removing rows or changing their states starts a fresh two-hour window. When reminded, dispatch what
-  can move now and check whether each remaining wait still holds. If an `after` row can only be unblocked by an
-  external event and no BB child thread will report back, choose a time to recheck and change the row to
+  Adding or removing rows or changing their states starts a fresh two-hour window. When reminded, dispatch what the
+  user has already decided and can move now, and check whether each remaining wait still holds. If an `after` row can
+  only be unblocked by an external event and no BB child thread will report back, choose a time to recheck and change
+  the row to
   `scheduled MM-DD HH:MM <re-check what>`. The existing
   `schedule_passed` reconciliation will flag it after that time. Leave BB child-thread waits unchanged because
   completion already notifies the steward.
