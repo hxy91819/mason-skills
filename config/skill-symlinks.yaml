@@ -57,6 +57,8 @@ skills:
 - name: domain-modeling
   source: mattpocock-skills
   note: 构建领域模型并维护 CONTEXT.md 与 ADR
+- name: frontend-performance
+  note: 网页交互性能测量、验收和前端变更审查
 - name: google-docs
   note: 读写 Google 表格/文档/Drive（rclone + gog）
 - name: grill-me

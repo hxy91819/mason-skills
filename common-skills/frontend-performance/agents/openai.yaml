@@ -1,0 +1,6 @@
+interface:
+  display_name: "Frontend Performance"
+  short_description: "Measure UI latency and review rendering regressions"
+  default_prompt: "Use $frontend-performance to measure and isolate this slow interaction."
+policy:
+  allow_implicit_invocation: true
