@@ -1212,7 +1212,9 @@ def handover(bb, old, new, entry, now, old_entry=None):
         if cid == new or child.get("archived"):
             continue
         attempt("reparent:" + cid, lambda: bb.reparent(cid, new), thread=cid, fields=["parentThreadId"])
-        if results[-1]["ok"]:
+        # A queued tell starts a turn on an idle thread, so only children still mid-turn get the notice; settled
+        # ones report to their current parent anyway, which reparenting already made the new steward.
+        if results[-1]["ok"] and sw.thread_state(child, now, 0) in ("alive", "interaction"):
             attempt("notify_child:" + cid, lambda: bb.tell(cid, CHILD_NOTICE.format(new=new)), thread=cid)
     project = entry.get("project") or (infos.get(new) or infos.get(old) or {}).get("project")
     try:

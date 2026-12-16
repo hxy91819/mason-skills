@@ -602,12 +602,13 @@ class WatchTests(unittest.TestCase):
                        state_path=self.state_path, manage_automation=False)
         self.bb.children.assert_called_once_with(TID, include_hidden=True)
 
-    def test_handover_persists_first_filters_children_and_notifies(self):
+    def test_handover_persists_first_filters_children_and_notifies_only_working_ones(self):
         old, new = TID, "thr_new00001"
         self.workbook.write_text(GOOD.replace("← waiting on user", "← in progress thr_failed0001"))
         watch.register(self.state, self.bb, old, str(self.workbook), name="Original", manage_automation=False, state_path=self.state_path)
         self.bb.set(new, parent=old)
-        flags = [("thr_alive0001", {"status": "active"}), ("thr_recent001", {"idle": 60}),
+        flags = [("thr_alive0001", {"status": "active"}), ("thr_busy00001", {"queued": True}),
+                 ("thr_recent001", {"idle": 60}),
                  ("thr_failed0001", {"status": "error"}), ("thr_stopped001", {}),
                  ("thr_archived01", {"status": "active", "archived": True}),
                  ("thr_interact01", {"interaction": True})]
@@ -625,11 +626,11 @@ class WatchTests(unittest.TestCase):
         res = watch.register(self.state, self.bb, new, str(self.workbook), now=NOW,
                              state_path=self.state_path, manage_automation=False)
         self.assertEqual(res["name"], "Original")
-        self.assertEqual(self.bb.reparents, [(new, None), ("thr_alive0001", new),
+        self.assertEqual(self.bb.reparents, [(new, None), ("thr_alive0001", new), ("thr_busy00001", new),
                                              ("thr_recent001", new), ("thr_failed0001", new),
                                              ("thr_stopped001", new), ("thr_interact01", new)])
         self.assertEqual([cid for cid, _ in self.bb.tells[:-1]],
-                         ["thr_recent001", "thr_failed0001", "thr_stopped001", "thr_interact01"])
+                         ["thr_busy00001", "thr_interact01"])
         for _, notice in self.bb.tells[:-1]:
             self.assertIn(new, notice)
             self.assertIn("approval", notice)

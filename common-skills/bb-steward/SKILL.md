@@ -266,7 +266,7 @@ ask the user for permission to rotate:
   `@thread:<new steward>` in this thread.
 
 `spawn --successor` sends `/bb-steward take over @thread:<old steward>` with the workbook path and brief. Registering
-the watchdog transfers every unarchived child and notifies it, updates enabled automation targets and project
+the watchdog transfers every unarchived child and notifies only those still working (a notice would wake idle ones), updates enabled automation targets and project
 prompt, script and environment references, cancels pending retries and tells the old steward to stop dispatching.
 Check each `handovers[].steps[]` result. Complete failed steps manually and review `rule_thread_references`
 matches by file and line. Registration leaves rule files unchanged.
