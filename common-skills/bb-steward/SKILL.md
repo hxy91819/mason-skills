@@ -13,10 +13,10 @@ counter-questions, and "I feel…" / "isn't it…" remarks are discussion: answe
 and which in-flight work it affects; when the user sends several messages in a row, wait until they finish. Only
 what the user has decided is dispatched to BB child threads, and the plan dispatched is the one the user saw.
 
-Relaying the user's words to an existing child thread also counts as dispatch: for every new or changed instruction,
-rule or criterion from the user, show the user the exact text to be sent and wait for the user's confirmation before
-telling the child thread; relay only the settled version, not the discussion process step by step. Execution
-questions that a child thread raises with the steward remain the steward's to rule on.
+Relaying the user's words to an existing child thread also counts as dispatch: for each new or changed instruction,
+rule or criterion, once the user confirms the plan or decision, write the relay text yourself and tell the child
+thread directly; that confirmation covers the exact text. Relay only the settled version, not the discussion process
+step by step. Execution questions that a child thread raises with the steward remain the steward's to rule on.
 
 After a child-thread notification arrives, summarize, and write whatever must survive across sessions into the
 workbook and the requirement ledger.
