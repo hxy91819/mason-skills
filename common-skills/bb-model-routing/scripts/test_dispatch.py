@@ -239,7 +239,7 @@ environments:
         self.assertEqual(result['selection']['agent'], 'primary')
         self.assertFalse(result['selection']['goal_requested'])
         prompt = result['argv'][result['argv'].index('--prompt') + 1]
-        self.assertTrue(prompt.startswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR))
+        self.assertEqual(prompt, self.args().task)
         self.assertIn('--parent-thread', result['argv'])
         self.assertIn('parent', result['argv'])
         self.assertFalse(any(c[:2] == ('thread', 'spawn') for c in self.calls))
@@ -252,7 +252,7 @@ environments:
         prompt = spawn[spawn.index('--prompt') + 1]
         self.assertEqual(prompt, preview['argv'][preview['argv'].index('--prompt') + 1])
         self.assertNotIn('`create_goal`', prompt)
-        self.assertTrue(prompt.endswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
+        self.assertEqual(prompt, self.args().task)
         self.assertFalse(result['selection']['goal_requested'])
 
         raw = m.dispatch(self.args('--no-report-protocol', '--dry-run'), self.fake)
@@ -311,7 +311,7 @@ environments:
 
         default = m.dispatch(self.args('--dry-run'), self.fake)
         self.assertNotIn('--parent-notifications', default['argv'])
-        self.assertTrue(prompt(default).endswith(m.REPORT_PROTOCOL))
+        self.assertEqual(prompt(default), self.args().task)
 
         quiet = m.dispatch(self.args('--parent-notifications', 'stuck', '--dry-run'), self.fake)
         argv = quiet['argv']
@@ -322,7 +322,7 @@ environments:
         copied = m.dispatch(self.args('--task', prompt(quiet), '--parent-notifications', 'stuck', '--dry-run'), self.fake)
         self.assertEqual(prompt(copied), prompt(quiet))
 
-    def test_linked_child_gets_report_protocol_once_and_copied_task_redispatches_identically(self):
+    def test_linked_child_gets_task_alone_and_copied_task_redispatches_identically(self):
         self.load_balance_config()
 
         def prompt(result):
@@ -331,14 +331,14 @@ environments:
         for index in range(8):
             task = f'linked task {index}'
             first = m.dispatch(self.args('--task', task, '--dry-run'), self.fake)
-            self.assertEqual(prompt(first), task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+            self.assertEqual(prompt(first), task)
             # Redispatch copies the task from the child's first message: no double append, same candidate order and title.
             copied = m.dispatch(self.args('--task', prompt(first), '--dry-run'), self.fake)
             self.assertEqual(prompt(copied), prompt(first))
             self.assertEqual(copied['selection']['candidates'], first['selection']['candidates'])
             self.assertEqual(copied['selection']['title'], first['selection']['title'])
 
-    def test_copied_task_with_legacy_chinese_protocol_is_stripped_and_gets_english_protocol(self):
+    def test_copied_task_with_legacy_chinese_protocol_is_stripped(self):
         legacy_quiet = ('linked task\n\n## 回报方式（bb-dispatch 附加）\n'
                         '回合结束不会自动通知父线程。只在这几种情况下用 `bb thread tell <父线程ID>` 发一条消息。')
         legacy_auto = 'linked task\n\n## 回报方式（bb-dispatch 附加）\n回合结束时，BB 会自动把你的最终回复送达父线程。'
@@ -347,7 +347,7 @@ environments:
             with self.subTest(copied_task=copied_task):
                 copied = m.dispatch(self.args('--task', copied_task, '--dry-run'), self.fake)
                 prompt = copied['argv'][copied['argv'].index('--prompt') + 1]
-                self.assertEqual(prompt, 'linked task' + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+                self.assertEqual(prompt, 'linked task')
                 self.assertNotIn('回报方式', prompt)
                 self.assertEqual(copied['selection']['title'], expected['selection']['title'])
                 self.assertEqual(copied['selection']['candidates'], expected['selection']['candidates'])
@@ -430,15 +430,14 @@ environments:
             m.dispatch(self.args('--environment', str(workspace), '--dry-run'), status_without_environment)
         self.assertFalse(any(c[:2] == ('provider', 'list') for c in self.calls))
 
-    def test_workspace_path_in_another_project_keeps_parent_and_report_protocol(self):
+    def test_workspace_path_in_another_project_keeps_parent_link(self):
         workspace = Path(self.temp.name) / 'workspace'
         workspace.mkdir()
         result = m.dispatch(self.args('--project', 'other', '--environment', str(workspace), '--dry-run'), self.fake)
         self.assertEqual(result['argv'][result['argv'].index('--parent-thread') + 1], 'parent')
-        self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1],
-                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+        self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1], self.args().task)
 
-    def test_environment_in_another_project_keeps_parent_and_report_protocol(self):
+    def test_environment_in_another_project_keeps_parent_link(self):
         def other_project(*args):
             if args[:2] == ('environment', 'show'):
                 return {'id': args[2], 'projectId': 'other'}
@@ -450,8 +449,7 @@ environments:
             )
         self.assertEqual(result['selection']['project'], 'other')
         self.assertEqual(result['argv'][result['argv'].index('--parent-thread') + 1], 'parent')
-        self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1],
-                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
+        self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1], self.args().task)
 
     def test_agent_override_is_rejected_before_calling_bb(self):
         import contextlib
@@ -2000,12 +1998,16 @@ environments:
             return reply
         again = m.dispatch(self.redispatch_args(tid, '--dry-run'), self.fake, now=1100)
         self.assertEqual(again['argv'][again['argv'].index('--prompt') + 1], self.args().task)
-        # Without the flag the protocol is appended, and redispatch keeps it.
+        # Without the flag a linked child gets the bare task, and redispatch keeps it that way.
         linked = m.dispatch(self.worker_task(task), self.fake, now=1000)['result']['thread']['id']
         again = m.dispatch(self.redispatch_args(linked, '--dry-run'), with_parent, now=1100)
         prompt = again['argv'][again['argv'].index('--prompt') + 1]
         self.assertNotIn('`create_goal`', prompt)
-        self.assertTrue(prompt.endswith(task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
+        self.assertEqual(prompt, task)
+        # A bare task from the default auto mode came from the mode, not an opt-out: redispatching it under a quiet
+        # parent notification mode attaches the telling protocol.
+        again = m.dispatch(self.redispatch_args(linked, '--parent-notifications', 'stuck', '--dry-run'), self.fake, now=1100)
+        self.assertTrue(again['argv'][again['argv'].index('--prompt') + 1].endswith(m.QUIET_REPORT_PROTOCOL))
 
     def worker_task(self, task):
         return m.parser().parse_args(['--config', str(self.config), '--ledger', str(self.ledger),

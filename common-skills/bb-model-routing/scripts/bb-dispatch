@@ -144,8 +144,8 @@ DRIVER_PAYLOAD_ANCHORS = (
     "\n完成工作后必须提交结构化报告。",
     "\n完成裁决后必须提交结构化报告。",
 )
-# Appended when a parent thread is linked: every intermediate child message wakes or interrupts the parent,
-# so reports are held until the turn ends.
+# Appended only when the parent is not auto-notified (stuck/off); earlier versions appended a reporting section
+# to every linked child, so a copied task may still carry the anchor and must be stripped.
 REPORT_PROTOCOL_ANCHOR = "\n\n## How to report (appended by bb-dispatch)\n"
 # Threads spawned by earlier versions carry the Chinese anchor; copied tasks must still strip it.
 LEGACY_REPORT_PROTOCOL_ANCHORS = ("\n\n## 回报方式（bb-dispatch 附加）\n",)
@@ -156,14 +156,6 @@ LEGACY_GOAL_PROMPT_PREFIX = (
     "If this thread has no Goal, start by calling `create_goal` with a concise objective "
     "that captures the task and its acceptance criteria below. Then carry out the full task "
     "and mark the Goal complete only once its acceptance criteria are met.\n\n"
-)
-REPORT_PROTOCOL = (
-    "When your turn ends, BB automatically delivers your final reply to the parent thread; every message you send it "
-    "mid-turn with `bb thread tell` wakes or interrupts it. "
-    "Hold progress, interim findings, newly created resources and replies to the parent's follow-up messages until "
-    "the turn ends and report them once as the task requires; "
-    "write facts that need an immediate record (such as resource IDs) to a workspace file first. "
-    "If the task body says otherwise, the task body wins."
 )
 # Long tasks wake the parent at every turn end (waiting for CI, waiting for review); stuck/off only wake it
 # automatically on failure, when stuck, or when awaiting approval, and the child tells it everything else explicitly.
@@ -1391,8 +1383,12 @@ def restore_redispatch(args, call, source_id, thread):
         raise DispatchError(f"the log of thread {source_id!r} has no recoverable first-turn dispatch task text.")
 
     original = "".join(part["text"] for part in parts)
-    # Older dispatches only recorded the opt-out implicitly in the prompt of a linked child.
-    if entry.get("no_report_protocol") or (thread.get("parentThreadId") and strip_report_protocol(original) == original):
+    opt_out = entry.get("no_report_protocol")
+    if opt_out is None:
+        # Ledgers written before every dispatch recorded the flag: a linked child whose task carries no appended
+        # section was an opt-out.
+        opt_out = bool(thread.get("parentThreadId") and strip_report_protocol(original) == original)
+    if opt_out:
         args.no_report_protocol = True
     args.task = original
     args.difficulty = difficulty
@@ -2078,13 +2074,15 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     parent = context.get("thread") or {}
     if not parent and os.environ.get("BB_THREAD_ID"):
         parent = (call("thread", "show", os.environ["BB_THREAD_ID"]).get("thread") or {})
-    # Any linked parent gets the report protocol, cross-project too; the notification mode decides which variant.
+    # A linked parent in auto mode needs nothing in the prompt: BB delivers the final reply, and telling the child
+    # more only adds instructions it may or may not follow. The stuck/off modes are the ones where the child must
+    # know the parent is not notified and has to be told explicitly.
     notifications = args.parent_notifications or config.get("parent_notifications") or "auto"
     if notifications not in PARENT_NOTIFICATION_MODES:
         raise DispatchError(f"parent_notifications must be one of {'/'.join(PARENT_NOTIFICATION_MODES)}, got {notifications!r}")
-    protocol = REPORT_PROTOCOL if notifications == "auto" else QUIET_REPORT_PROTOCOL
+    protocol = None if notifications == "auto" else QUIET_REPORT_PROTOCOL
     raw_prompt = getattr(args, "no_report_protocol", False)
-    report = parent.get("id") and not raw_prompt
+    report = bool(parent.get("id") and not raw_prompt and protocol)
     task = args.task + REPORT_PROTOCOL_ANCHOR + protocol if report else args.task
     command = ["thread", "spawn", "--project", project, "--environment", environment,
                "--provider", provider, "--model", model,
@@ -2231,8 +2229,9 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             entry["overlay"] = True
         if advisor is not None:
             entry["advisor"] = advisor
-        if raw_prompt:
-            entry["no_report_protocol"] = True
+        # Recorded on every dispatch (false included) so redispatch knows an absent section came from the mode,
+        # not from an opt-out, without guessing from the task text.
+        entry["no_report_protocol"] = bool(raw_prompt)
     merged = persist(entry=entry)
     if entry is not None and merged is not None:
         summary = summarize_ledger(merged, now=now)

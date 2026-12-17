@@ -78,7 +78,7 @@ Verification: `python3 -m unittest discover -s scripts -p 'test_*.py'` (run from
 
 `bb-dispatch` does not ask the agent to create a Goal. `selection.goal_requested` stays false. A prompt produced by an older dispatch may still start with the legacy `create_goal` instruction; redispatch strips that prefix and sends the recovered task without adding it back.
 
-`--no-report-protocol` sends only the task for callers that need the original role prompt. Redispatch recovers the original task and does not add a Goal instruction for the newly selected provider.
+The task is sent alone unless the parent notification mode is `stuck`/`off`, which appends the telling section; `--no-report-protocol` suppresses even that, for callers that need the original role prompt. Redispatch recovers the original task and does not add a Goal instruction for the newly selected provider.
 
 ## Provider concurrency limits
 
