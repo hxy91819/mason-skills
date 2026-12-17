@@ -152,6 +152,8 @@ environments:
                 self.review("repo#1", "--difficulty", level)
         preview = self.review("repo#1", "--dry-run")
         self.assertNotIn("$autoreview", preview["argv"][preview["argv"].index("--prompt") + 1])
+        work_preview = m.dispatch(self.args("--dry-run"), self.fake)
+        self.assertNotIn("$autoreview", work_preview["argv"][work_preview["argv"].index("--prompt") + 1])
         self.assertEqual(self.review()["selection"]["difficulty"], "simple")
         self.assertEqual(self.review()["selection"]["review_round"], 2)
         with self.assertRaisesRegex(m.DispatchError, "已满 2 轮"):
@@ -250,7 +252,7 @@ environments:
         prompt = spawn[spawn.index('--prompt') + 1]
         self.assertEqual(prompt, preview['argv'][preview['argv'].index('--prompt') + 1])
         self.assertNotIn('`create_goal`', prompt)
-        self.assertTrue(prompt.endswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL))
+        self.assertTrue(prompt.endswith(self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
         self.assertFalse(result['selection']['goal_requested'])
 
         raw = m.dispatch(self.args('--no-report-protocol', '--dry-run'), self.fake)
@@ -329,7 +331,7 @@ environments:
         for index in range(8):
             task = f'linked task {index}'
             first = m.dispatch(self.args('--task', task, '--dry-run'), self.fake)
-            self.assertEqual(prompt(first), task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
+            self.assertEqual(prompt(first), task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
             # Redispatch copies the task from the child's first message: no double append, same candidate order and title.
             copied = m.dispatch(self.args('--task', prompt(first), '--dry-run'), self.fake)
             self.assertEqual(prompt(copied), prompt(first))
@@ -345,7 +347,7 @@ environments:
             with self.subTest(copied_task=copied_task):
                 copied = m.dispatch(self.args('--task', copied_task, '--dry-run'), self.fake)
                 prompt = copied['argv'][copied['argv'].index('--prompt') + 1]
-                self.assertEqual(prompt, 'linked task' + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
+                self.assertEqual(prompt, 'linked task' + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
                 self.assertNotIn('回报方式', prompt)
                 self.assertEqual(copied['selection']['title'], expected['selection']['title'])
                 self.assertEqual(copied['selection']['candidates'], expected['selection']['candidates'])
@@ -434,7 +436,7 @@ environments:
         result = m.dispatch(self.args('--project', 'other', '--environment', str(workspace), '--dry-run'), self.fake)
         self.assertEqual(result['argv'][result['argv'].index('--parent-thread') + 1], 'parent')
         self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1],
-                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
+                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
 
     def test_environment_in_another_project_keeps_parent_and_report_protocol(self):
         def other_project(*args):
@@ -449,7 +451,7 @@ environments:
         self.assertEqual(result['selection']['project'], 'other')
         self.assertEqual(result['argv'][result['argv'].index('--parent-thread') + 1], 'parent')
         self.assertEqual(result['argv'][result['argv'].index('--prompt') + 1],
-                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL)
+                         self.args().task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL)
 
     def test_agent_override_is_rejected_before_calling_bb(self):
         import contextlib
@@ -1198,7 +1200,7 @@ environments:
         respawn = [call for call in self.calls if call[:2] == ('thread', 'spawn')][-1]
         self.assertEqual(respawn[respawn.index('--environment') + 1], 'env_other')
         self.assertEqual(respawn[respawn.index('--parent-notifications') + 1], 'stuck')
-        self.assertEqual(respawn[respawn.index('--prompt') + 1], task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.QUIET_REPORT_PROTOCOL)
+        self.assertEqual(respawn[respawn.index('--prompt') + 1], task + m.REPORT_PROTOCOL_ANCHOR + m.QUIET_REPORT_PROTOCOL)
         self.assertIn(('thread', 'log', tid, '--all'), self.calls)
         self.assertEqual(self.ledger_entry(result['result']['thread']['id'])['escalated_from'], tid)
         self.assertNotIn('keep the full task', self.ledger.read_text())
@@ -2003,7 +2005,7 @@ environments:
         again = m.dispatch(self.redispatch_args(linked, '--dry-run'), with_parent, now=1100)
         prompt = again['argv'][again['argv'].index('--prompt') + 1]
         self.assertNotIn('`create_goal`', prompt)
-        self.assertTrue(prompt.endswith(task + m.REPORT_PROTOCOL_ANCHOR + m.WORKER_REVIEW + m.REPORT_PROTOCOL))
+        self.assertTrue(prompt.endswith(task + m.REPORT_PROTOCOL_ANCHOR + m.REPORT_PROTOCOL))
 
     def worker_task(self, task):
         return m.parser().parse_args(['--config', str(self.config), '--ledger', str(self.ledger),

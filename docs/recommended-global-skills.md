@@ -54,7 +54,6 @@ user 级 prompt 正文不在此清单范围内：由 [`config/user-agents.md`](.
 | 19 | `prompt-audit` | 审计 prompt、skill、tool 描述与 agent 配置中为旧模型留下的过时指令，输出 file:line 报告与建议 diff（需按 sources 约定提供 `anthropics-skills`） | 显式调用 (`$prompt-audit`) |
 | 20 | `ask-gpt-pro` | 直接调查后仍有高影响技术疑点时，经已登录的 ChatGPT 浏览器咨询 GPT Pro | 允许隐式触发（窄条件），也可显式调用 (`$ask-gpt-pro`) |
 | 21 | `frontend-performance` | 网页交互性能诊断与验收，提供 Reviewer 检查项 | 卡顿、掉帧、内存增长或相关前端变更审查时自动发现，也可用 `$frontend-performance` |
-| 22 | `autoreview` | 交付前独立审查 | 按既有交付条件自动触发，也可用 `$autoreview` |
 
 ---
 

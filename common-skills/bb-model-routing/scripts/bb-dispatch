@@ -136,7 +136,7 @@ ACTIVE_LOAD_PENALTY = 2.0
 # When the review log exceeds the cap, the older half is dropped; summaries read only 7 days, and normal use keeps weeks.
 EVENTS_MAX_BYTES = 4 * 1024 * 1024
 UNKNOWN_MAX_CHARS = 120
-# Markers emitted verbatim by other skills (autoreview's review prompt, large-task-orchestrator's driver);
+# Markers emitted verbatim by other skills (review prompt, large-task-orchestrator's driver);
 # they must match those skills' text, so they stay as-is.
 REVIEW_PROMPT_ANCHOR = "# Review agent 提示词"
 DRIVER_PAYLOAD_ANCHORS = (
@@ -156,10 +156,6 @@ LEGACY_GOAL_PROMPT_PREFIX = (
     "If this thread has no Goal, start by calling `create_goal` with a concise objective "
     "that captures the task and its acceptance criteria below. Then carry out the full task "
     "and mark the Goal complete only once its acceptance criteria are met.\n\n"
-)
-WORKER_REVIEW = (
-    "Before delivering code changes, dispatch your own review via $autoreview (up to two rounds) "
-    "and include the conclusion in your final reply instead of asking the parent to dispatch it.\n"
 )
 REPORT_PROTOCOL = (
     "When your turn ends, BB automatically delivers your final reply to the parent thread; every message you send it "
@@ -2087,8 +2083,6 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     if notifications not in PARENT_NOTIFICATION_MODES:
         raise DispatchError(f"parent_notifications must be one of {'/'.join(PARENT_NOTIFICATION_MODES)}, got {notifications!r}")
     protocol = REPORT_PROTOCOL if notifications == "auto" else QUIET_REPORT_PROTOCOL
-    if args.purpose == "work":
-        protocol = WORKER_REVIEW + protocol
     raw_prompt = getattr(args, "no_report_protocol", False)
     report = parent.get("id") and not raw_prompt
     task = args.task + REPORT_PROTOCOL_ANCHOR + protocol if report else args.task
