@@ -20,7 +20,7 @@ alwaysApply: true
 # Testing and verification
 
 - Tests verify observable behavior, not implementation details.
-- When wrapping up, clean up temporary files this task created that are confirmed not to be delivered or kept for diagnostics, including artifacts written to `/tmp`; after changes are pushed or merged, delete worktrees this task created with `git worktree remove` (without `--force`). Once the branch is merged into its target, also delete it locally (`git branch -d`, not `-D`) and on the remote; keep a branch only while its work is unmerged (e.g. an open MR).
+- When wrapping up, clean up temporary files this task created that are confirmed not to be delivered or kept for diagnostics, including artifacts written to `/tmp`; after changes are pushed or merged, delete worktrees this task created with `git worktree remove` (without `--force`). Once the branch is merged into its target, also delete it locally (`git branch -d`, not `-D`; for squash/rebase-merged GitHub PRs, verify exact tip SHA against the latest merged PR via `gh pr list --state merged --head <branch>` or `$use-worktree`'s `scripts/git-prune-merged-prs` before deleting) and on the remote; keep a branch only while its work is unmerged (e.g. an open MR).
 
 # Context engineering: Skills, AGENTS.md and docs
 
@@ -33,3 +33,4 @@ alwaysApply: true
 - Treat stash and autostash, which have side effects, as unavailable. To preserve state, create a local commit; pass `--no-autostash` when running rebase, merge or pull.
 - Keep the default workspace on the trunk branch; switch the main workspace's branch only when the user explicitly asks. If changes conflict with the current workspace, make them in a worktree and tell the user explicitly.
 - Consolidate changes for the same deliverable onto a single feature branch and a single MR/PR for unified review: when one goal is split into multiple tickets or threads, relay work locally on that shared branch—running targeted local tests and committing (optionally pushing the unopened branch) after each step without opening intermediate MRs or waiting on intermediate CI—and open one consolidated MR once the deliverable is complete and locally verified (overriding per-ticket MR defaults such as `/implement`). Split into separate MRs only when components must ship on independent schedules, the accumulated diff or multi-day drift makes a single MR hard to review or rebase, or the user asks to ship incrementally.
+- When writing a PR/MR body (including with the `pr` or `$submit-pr-mr` skills), if the target repository defines `.github/PULL_REQUEST_TEMPLATE.md` or PR body format requirements in `AGENTS.md`, follow the repository template first and apply a skill's template only when the repository defines none.

@@ -8,6 +8,8 @@ triggers:
 
 # Submit PR/MR
 
+若目标仓库存在 `.github/PULL_REQUEST_TEMPLATE.md` 或 `AGENTS.md` 另有 PR/MR 正文格式要求，优先遵循仓库模板，仅在仓库无模板时套用本技能结构。
+
 这是流程类 Skill，默认仅在用户显式调用 `$submit-pr-mr` 时运行。
 
 MR/PR 描述要让 reviewer 不看代码也能回答：问题是什么、凭什么说它存在、为什么这样修、修完怎么确认。本 skill 只约束描述与提交规范，不扩大改动本身。

@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Safely delete local branches whose exact tip SHA matches a merged GitHub PR.
+
+Squash- and rebase-merged PRs are rejected by `git branch -d` because their
+commits are rewritten onto the target branch. This script verifies via `gh`
+that the local branch tip equals the latest merged PR's `headRefOid` before
+deleting the local branch, refusing any branch with extra unmerged commits,
+no merged PR, or an active worktree checkout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+PROTECTED_BRANCHES = frozenset(
+    {"main", "master", "develop", "trunk", "local/aggregate"}
+)
+
+
+def run_cmd(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def checked_out_branches(repo: Path, runner=run_cmd) -> set[str]:
+    proc = runner(["git", "worktree", "list", "--porcelain"], repo)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "git worktree list failed")
+    branches: set[str] = set()
+    for line in proc.stdout.splitlines():
+        if line.startswith("branch refs/heads/"):
+            branches.add(line[len("branch refs/heads/") :].strip())
+    return branches
+
+
+def list_local_branches(repo: Path, runner=run_cmd) -> list[str]:
+    proc = runner(
+        ["git", "for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "git for-each-ref failed")
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def branch_tip_sha(repo: Path, branch: str, runner=run_cmd) -> str | None:
+    proc = runner(["git", "rev-parse", "--verify", f"refs/heads/{branch}"], repo)
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def latest_merged_pr(
+    repo: Path, branch: str, repo_slug: str | None = None, runner=run_cmd
+) -> dict | None:
+    cmd = [
+        "gh",
+        "pr",
+        "list",
+        "--state",
+        "merged",
+        "--head",
+        branch,
+        "--limit",
+        "10",
+        "--json",
+        "number,headRefOid,mergedAt,url,baseRefName",
+    ]
+    if repo_slug:
+        cmd.extend(["--repo", repo_slug])
+    proc = runner(cmd, repo)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"gh pr list failed for {branch}: {proc.stderr.strip() or proc.stdout.strip()}"
+        )
+    prs = json.loads(proc.stdout or "[]")
+    if not isinstance(prs, list) or not prs:
+        return None
+    prs.sort(key=lambda item: item.get("mergedAt") or "", reverse=True)
+    return prs[0]
+
+
+def prune_merged_prs(
+    repo: Path,
+    branches: list[str] | None = None,
+    *,
+    dry_run: bool = False,
+    repo_slug: str | None = None,
+    runner=run_cmd,
+) -> list[dict]:
+    active_branches = checked_out_branches(repo, runner=runner)
+    candidates = (
+        list(branches)
+        if branches
+        else [
+            b
+            for b in list_local_branches(repo, runner=runner)
+            if b not in PROTECTED_BRANCHES and b not in active_branches
+        ]
+    )
+    results: list[dict] = []
+    for branch in candidates:
+        if branch in PROTECTED_BRANCHES:
+            results.append(
+                {"branch": branch, "action": "skipped", "reason": "protected_branch"}
+            )
+            continue
+        if branch in active_branches:
+            results.append(
+                {"branch": branch, "action": "skipped", "reason": "checked_out_in_worktree"}
+            )
+            continue
+        local_sha = branch_tip_sha(repo, branch, runner=runner)
+        if not local_sha:
+            results.append(
+                {"branch": branch, "action": "skipped", "reason": "branch_not_found"}
+            )
+            continue
+        pr = latest_merged_pr(repo, branch, repo_slug=repo_slug, runner=runner)
+        if not pr:
+            results.append(
+                {
+                    "branch": branch,
+                    "localSha": local_sha,
+                    "action": "skipped",
+                    "reason": "no_merged_pr",
+                }
+            )
+            continue
+        pr_sha = pr.get("headRefOid") or ""
+        if local_sha != pr_sha:
+            results.append(
+                {
+                    "branch": branch,
+                    "localSha": local_sha,
+                    "prNumber": pr.get("number"),
+                    "prHeadRefOid": pr_sha,
+                    "prUrl": pr.get("url"),
+                    "action": "skipped",
+                    "reason": "sha_mismatch",
+                }
+            )
+            continue
+        entry = {
+            "branch": branch,
+            "localSha": local_sha,
+            "prNumber": pr.get("number"),
+            "prHeadRefOid": pr_sha,
+            "prUrl": pr.get("url"),
+            "baseRefName": pr.get("baseRefName"),
+        }
+        if dry_run:
+            entry["action"] = "would_delete"
+            results.append(entry)
+            continue
+        deleted = runner(["git", "branch", "-D", branch], repo)
+        if deleted.returncode != 0:
+            raise RuntimeError(
+                f"git branch -D {branch} failed: {deleted.stderr.strip()}"
+            )
+        entry["action"] = "deleted"
+        results.append(entry)
+    return results
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Safely delete local branches whose exact tip SHA matches a merged GitHub PR."
+    )
+    parser.add_argument(
+        "branches",
+        nargs="*",
+        help="Specific local branches to verify and prune (default: all non-protected, non-checked-out local branches).",
+    )
+    parser.add_argument(
+        "--repo",
+        default=".",
+        help="Path to the Git repository checkout (default: current directory).",
+    )
+    parser.add_argument(
+        "--repo-slug",
+        default=None,
+        help="Optional GitHub OWNER/REPO override passed to `gh pr list --repo`.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report verified matches without deleting any branches.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit machine-readable JSON output.",
+    )
+    args = parser.parse_args(argv)
+
+    repo = Path(args.repo).resolve()
+    try:
+        results = prune_merged_prs(
+            repo,
+            args.branches or None,
+            dry_run=args.dry_run,
+            repo_slug=args.repo_slug,
+        )
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.as_json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+        return 0
+
+    for item in results:
+        branch = item["branch"]
+        action = item["action"]
+        if action in {"deleted", "would_delete"}:
+            tag = "DELETED" if action == "deleted" else "WOULD DELETE"
+            sha = item["localSha"][:10]
+            print(f"[{tag}] {branch} ({sha}) == PR #{item['prNumber']} ({item['prUrl']})")
+        else:
+            reason = item["reason"]
+            if reason == "sha_mismatch":
+                print(
+                    f"[SKIP] {branch}: local {item['localSha'][:10]} != merged PR #{item['prNumber']} head {item['prHeadRefOid'][:10]}"
+                )
+            else:
+                print(f"[SKIP] {branch}: {reason}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

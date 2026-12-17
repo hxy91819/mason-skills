@@ -21,4 +21,5 @@ Use this skill only when the user explicitly invokes it. The invocation authoriz
 2. **Work**: Perform all edits, tests, commits, and pushes inside the task worktree. Never use `git stash`.
 3. **Clean Up**: Once the work is merged into the target branch or a PR/MR is submitted with its commits pushed to remote, clean up:
    - Remove the task worktree and delete its local branch.
-   - Never use `--force`. If the worktree is dirty or commits are not durably pushed, keep it intact and report the path.
+   - For squash- or rebase-merged GitHub PRs where `git branch -d` rejects the branch, run `scripts/git-prune-merged-prs --repo <repo> [--dry-run] [<branch>...]` from this skill directory: it verifies that the local branch tip SHA equals the latest merged PR's `headRefOid` via `gh pr list --state merged --head <branch>` before deleting the local branch, and skips any branch with unmerged commits or an active worktree checkout.
+   - Never use `--force` on `git worktree remove`. If the worktree is dirty or commits are not durably pushed, keep it intact and report the path.
