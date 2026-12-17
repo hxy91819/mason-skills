@@ -1,6 +1,6 @@
 ---
 name: open-source-contribution
-description: Standardizes open-source contribution and release hygiene for coding agents. Use when preparing a project for public release, contributing to a public repository, cleaning private/local information before publishing, rewriting Git history for privacy, hardening install scripts/services, running autoreview, or validating a repository before push/PR.
+description: Standardizes open-source contribution and release hygiene for coding agents. Use when preparing a project for public release, contributing to a public repository, cleaning private/local information before publishing, rewriting Git history for privacy, hardening install scripts/services, or validating a repository before push/PR.
 ---
 
 # Open Source Contribution
@@ -339,11 +339,7 @@ For HTTP proxy projects used by interactive agents:
 
 ## Review Workflow
 
-Use `$autoreview` for independent review when its invocation conditions apply.
-That skill owns dispatch, findings, follow-up limits, decisions, and closure;
-do not create a second review loop here. Run the repository's relevant checks
-and the privacy checks above before handing off. Pure documentation or other
-closed changes follow `$autoreview`'s own exemptions.
+If the target repository defines a repo-local review skill or the user specifies a review workflow, run it after the repository's relevant checks and the privacy checks above. Do not invent an extra review loop when none is configured.
 
 ## Final Report
 
@@ -353,7 +349,7 @@ Include:
 - Privacy checks run and their result.
 - Repository-local Git identity changes made (user.name/user.email configured
   to the approved personal identity).
-- Tests, lint, gitleaks, and autoreview command/result.
+- Tests, lint, gitleaks, and any configured review command/result.
 - Git history rewrite details if performed.
 - Remote URL, branch, and final commit SHA if pushed.
 - Any residual risk, especially GitHub cache/history caveats after force-push.
