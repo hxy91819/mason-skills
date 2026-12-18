@@ -73,6 +73,8 @@ skills:
   note: 把当前会话压缩成交接文档交给下一个 agent
 - name: harness-config-sync
   note: 跨宿主收敛 prompts/skills 软链布局(含 agy)
+- name: human-review
+  note: 手动评审 PR/MR 的顶层设计、领域职责、兼容性与发布风险
 - name: implement
   source: mattpocock-skills
   note: 按规格或工单实现，缝合处驱动 tdd
