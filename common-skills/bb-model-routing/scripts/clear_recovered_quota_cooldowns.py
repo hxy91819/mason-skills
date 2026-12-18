@@ -28,6 +28,9 @@ QUOTA_REASONS = {"quota window", "额度窗口"}
 # Repeating a re-auth reminder more often than this turns a rare signal into noise.
 AUTH_ALERT_INTERVAL_SECONDS = 12 * 3600
 AUTH_BROKEN_STATUSES = {"expired", "unauthenticated"}
+# A cooldown pinned to a long subscription window should not outlive a day unseen: the account may have recovered
+# without a readable usage window, and only a real dispatch can prove otherwise.
+STALE_COOLDOWN_SECONDS = 24 * 3600
 
 
 def get_usage():
@@ -126,14 +129,34 @@ def weighted_providers(config_path):
     return providers
 
 
-def auth_alerts(usage, providers, now, state_path, interval=AUTH_ALERT_INTERVAL_SECONDS, dry_run=False):
-    """Weighted providers whose account needs attention before it can dispatch again."""
+def load_state(state_path):
     try:
         state = json.loads(Path(state_path).read_text(encoding="utf-8"))
-        if not isinstance(state, dict):
-            state = {}
     except (OSError, json.JSONDecodeError):
-        state = {}
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def save_state(state_path, state):
+    state_path = Path(state_path)
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state_path.with_suffix(state_path.suffix + ".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(state_path)
+
+
+def record_alert(state, key, status, now, interval):
+    """True when this status is new or the last report is older than interval."""
+    previous = state.get(key) if isinstance(state.get(key), dict) else {}
+    if previous.get("status") == status and now - int(previous.get("alerted_at") or 0) < interval:
+        return False
+    state[key] = {"status": status, "alerted_at": int(now)}
+    return True
+
+
+def auth_alerts(usage, providers, now, state_path, interval=AUTH_ALERT_INTERVAL_SECONDS, dry_run=False):
+    """Weighted providers whose account needs attention before it can dispatch again."""
+    state = load_state(state_path)
     alerts = []
     for provider in sorted(providers):
         info = usage.get(provider) if isinstance(usage, dict) else None
@@ -142,17 +165,32 @@ def auth_alerts(usage, providers, now, state_path, interval=AUTH_ALERT_INTERVAL_
         status = str(info.get("status") or "")
         if status not in AUTH_BROKEN_STATUSES:
             continue
-        previous = state.get(provider) if isinstance(state.get(provider), dict) else {}
-        if previous.get("status") == status and now - int(previous.get("alerted_at") or 0) < interval:
-            continue
-        state[provider] = {"status": status, "alerted_at": int(now)}
-        alerts.append((provider, status))
+        if record_alert(state, provider, status, now, interval):
+            alerts.append((provider, status))
     if alerts and not dry_run:
-        state_path = Path(state_path)
-        state_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = state_path.with_suffix(state_path.suffix + ".tmp")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(state_path)
+        save_state(state_path, state)
+    return alerts
+
+
+def stale_alerts(ledger, usage, now, state_path, cleared=(), min_age=STALE_COOLDOWN_SECONDS,
+                 interval=AUTH_ALERT_INTERVAL_SECONDS, dry_run=False):
+    """Quota cooldowns that outlived min_age while live usage still cannot confirm the account recovered."""
+    state = load_state(state_path)
+    alerts = []
+    for key, cd in sorted((ledger.get("cooldowns") or {}).items()):
+        if not isinstance(cd, dict) or key in cleared or int(cd.get("until") or 0) <= now:
+            continue
+        if not (cd.get("quota") is True or cd.get("reason") in QUOTA_REASONS):
+            continue
+        age = now - int(cd.get("since") or now)
+        if age < min_age:
+            continue
+        info = usage.get(cd.get("provider")) if isinstance(usage, dict) else None
+        status = str(info.get("status")) if isinstance(info, dict) else "unreadable"
+        if record_alert(state, key, f"stale:{status}", now, interval):
+            alerts.append((key, status, age // 3600))
+    if alerts and not dry_run:
+        save_state(state_path, state)
     return alerts
 
 
@@ -208,6 +246,10 @@ def main(argv=None):
     cleared = run(path, usage, now=now, dry_run=args.dry_run)
     if cleared:
         print("cleared quota cooldown: " + ", ".join(cleared))
+    if path.exists():
+        for key, status, hours in stale_alerts(load_ledger(path), usage, now, args.auth_state,
+                                               cleared=cleared, dry_run=args.dry_run):
+            print(f"stale quota cooldown: {key} for {hours}h (usage: {status})")
     for provider, status in auth_alerts(usage, weighted_providers(args.config), now, args.auth_state, dry_run=args.dry_run):
         print(f"needs re-auth: {provider} ({status})")
     return 0

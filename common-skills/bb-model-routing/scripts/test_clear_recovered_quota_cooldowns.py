@@ -82,6 +82,35 @@ class TestClearRecoveredQuota(unittest.TestCase):
             self.assertNotIn("codex|gpt-6.2-sol", json.loads(path.read_text())["cooldowns"])
 
 
+    def test_stale_quota_cooldown_alerts_after_a_day_and_then_throttles(self):
+        now = 1_000_000
+        data = ledger_with({
+            "provider": "codex-b", "model": "gpt-6.3-astra", "reason": "quota window",
+            "since": now - 30 * 3600, "until": now + 50 * 3600, "quota": True,
+        })
+        data["cooldowns"] = {"codex-b|gpt-6.3-astra": data["cooldowns"].pop("codex|gpt-6.2-sol")}
+        with tempfile.TemporaryDirectory() as td:
+            state = Path(td) / "auth-alerts.json"
+            self.assertEqual(job.stale_alerts(data, {"codex-b": {"status": "ok"}}, now, state),
+                             [("codex-b|gpt-6.3-astra", "ok", 30)])
+            self.assertEqual(job.stale_alerts(data, {"codex-b": {"status": "ok"}}, now + 60, state), [])
+            self.assertEqual(job.stale_alerts(data, {}, now, Path(td) / "other.json"),
+                             [("codex-b|gpt-6.3-astra", "unreadable", 30)])
+
+    def test_young_or_cleared_cooldown_is_not_stale(self):
+        now = 1_000_000
+        data = ledger_with({
+            "provider": "codex-b", "model": "gpt-6.3-astra", "reason": "quota window",
+            "since": now - 2 * 3600, "until": now + 50 * 3600, "quota": True,
+        })
+        data["cooldowns"] = {"codex-b|gpt-6.3-astra": data["cooldowns"].pop("codex|gpt-6.2-sol")}
+        with tempfile.TemporaryDirectory() as td:
+            state = Path(td) / "auth-alerts.json"
+            self.assertEqual(job.stale_alerts(data, {"codex-b": {"status": "ok"}}, now, state), [])
+            self.assertEqual(job.stale_alerts(data, {"codex-b": {"status": "ok"}}, now + 30 * 3600, state,
+                                              cleared=["codex-b|gpt-6.3-astra"]), [])
+
+
 class TestAuthAlerts(unittest.TestCase):
     def write_config(self, td, candidates, agents):
         path = Path(td) / "config.yaml"
