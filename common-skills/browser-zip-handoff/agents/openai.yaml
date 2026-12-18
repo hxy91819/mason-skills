@@ -1,0 +1,5 @@
+policy:
+  allow_implicit_invocation: true
+interface:
+  display_name: "跨电脑浏览器委托与 ZIP 交接"
+  short_description: "生成另一台已登录电脑的操作提示词，接收用户带回的 ZIP 并复验"
