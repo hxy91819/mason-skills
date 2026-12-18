@@ -82,5 +82,46 @@ class TestClearRecoveredQuota(unittest.TestCase):
             self.assertNotIn("codex|gpt-6.2-sol", json.loads(path.read_text())["cooldowns"])
 
 
+class TestAuthAlerts(unittest.TestCase):
+    def write_config(self, td, candidates, agents):
+        path = Path(td) / "config.yaml"
+        path.write_text(json.dumps({"defaults": candidates, "agents": agents}), encoding="utf-8")
+        return path
+
+    def test_weighted_providers_resolves_alias_and_skips_zero_weight(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self.write_config(td, {
+                "medium": {"candidates": {"pi": 1, "codexl": 1, "cursor": 0}},
+                "simple": {"candidates": ["dsh"]},
+            }, {"codexl": {"provider": "codex-l"}, "dsh": {"provider": "acp-dsh"}})
+            self.assertEqual(job.weighted_providers(path), {"pi", "codex-l", "acp-dsh"})
+
+    def test_missing_config_yields_no_providers(self):
+        self.assertEqual(job.weighted_providers(Path("/nonexistent/config.yaml")), set())
+
+    def test_expired_weighted_provider_alerts_once_per_interval(self):
+        now = 1_000_000
+        with tempfile.TemporaryDirectory() as td:
+            state = Path(td) / "auth-alerts.json"
+            usage = {"codex-l": {"status": "expired"}, "codex-b": {"status": "ok"},
+                     "claude-code": {"status": "error"}}
+            providers = {"codex-l", "codex-b", "claude-code"}
+            self.assertEqual(job.auth_alerts(usage, providers, now, state), [("codex-l", "expired")])
+            self.assertEqual(job.auth_alerts(usage, providers, now + 60, state), [])
+            self.assertEqual(job.auth_alerts(usage, providers, now + job.AUTH_ALERT_INTERVAL_SECONDS, state),
+                             [("codex-l", "expired")])
+
+    def test_status_change_alerts_again_and_dry_run_keeps_state(self):
+        now = 1_000_000
+        with tempfile.TemporaryDirectory() as td:
+            state = Path(td) / "auth-alerts.json"
+            self.assertEqual(job.auth_alerts({"codex-m": {"status": "unauthenticated"}},
+                                             {"codex-m"}, now, state), [("codex-m", "unauthenticated")])
+            self.assertTrue(state.exists())
+            alerts = job.auth_alerts({"codex-m": {"status": "expired"}}, {"codex-m"}, now + 60, state, dry_run=True)
+            self.assertEqual(alerts, [("codex-m", "expired")])
+            self.assertEqual(json.loads(state.read_text())["codex-m"]["status"], "unauthenticated")
+
+
 if __name__ == "__main__":
     unittest.main()

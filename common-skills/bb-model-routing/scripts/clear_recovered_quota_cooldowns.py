@@ -4,6 +4,10 @@
 Route weights are never changed. Prints nothing when there is nothing to clear.
 A provider counts as recovered when usage status is ok and every reported window
 is strictly under 98% used. Missing or unreadable usage is left cooled.
+
+A provider that still carries route weight but whose account has expired or lost
+its authentication cannot recover by waiting, so it is printed as
+"needs re-auth: <provider> (<status>)" at most once per AUTH_ALERT_INTERVAL_SECONDS.
 """
 
 import argparse
@@ -14,9 +18,16 @@ import sys
 import time
 from pathlib import Path
 
+import yaml
+
 LEDGER_PATH = Path.home() / ".cache/bb-dispatch/ledger.json"
+CONFIG_PATH = Path.home() / ".config/bb-dispatch/config.yaml"
+AUTH_STATE_PATH = Path.home() / ".cache/bb-dispatch/auth-alerts.json"
 RECOVERED_USED_PERCENT = 98.0
 QUOTA_REASONS = {"quota window", "额度窗口"}
+# Repeating a re-auth reminder more often than this turns a rare signal into noise.
+AUTH_ALERT_INTERVAL_SECONDS = 12 * 3600
+AUTH_BROKEN_STATUSES = {"expired", "unauthenticated"}
 
 
 def get_usage():
@@ -87,6 +98,64 @@ def release_recovered(ledger, usage, now):
     return cleared
 
 
+def weighted_providers(config_path):
+    """Providers behind candidate routes that still carry weight and so should be dispatchable."""
+    try:
+        config = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return set()
+    if not isinstance(config, dict):
+        return set()
+    agents = config.get("agents") if isinstance(config.get("agents"), dict) else {}
+    providers = set()
+    for route in (config.get("defaults") or {}).values():
+        if not isinstance(route, dict):
+            continue
+        candidates = route.get("candidates")
+        if isinstance(candidates, dict):
+            pairs = candidates.items()
+        elif isinstance(candidates, list):
+            pairs = [(alias, 1) for alias in candidates]
+        else:
+            continue
+        for alias, weight in pairs:
+            if not isinstance(weight, (int, float)) or weight <= 0:
+                continue
+            agent = agents.get(alias) if isinstance(agents.get(alias), dict) else {}
+            providers.add(str(agent.get("provider") or alias))
+    return providers
+
+
+def auth_alerts(usage, providers, now, state_path, interval=AUTH_ALERT_INTERVAL_SECONDS, dry_run=False):
+    """Weighted providers whose account needs attention before it can dispatch again."""
+    try:
+        state = json.loads(Path(state_path).read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            state = {}
+    except (OSError, json.JSONDecodeError):
+        state = {}
+    alerts = []
+    for provider in sorted(providers):
+        info = usage.get(provider) if isinstance(usage, dict) else None
+        if not isinstance(info, dict):
+            continue
+        status = str(info.get("status") or "")
+        if status not in AUTH_BROKEN_STATUSES:
+            continue
+        previous = state.get(provider) if isinstance(state.get(provider), dict) else {}
+        if previous.get("status") == status and now - int(previous.get("alerted_at") or 0) < interval:
+            continue
+        state[provider] = {"status": status, "alerted_at": int(now)}
+        alerts.append((provider, status))
+    if alerts and not dry_run:
+        state_path = Path(state_path)
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = state_path.with_suffix(state_path.suffix + ".tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(state_path)
+    return alerts
+
+
 def load_ledger(path):
     if not path.exists():
         return {"version": 1, "entries": [], "rollups": {}, "cooldowns": {}}
@@ -125,14 +194,12 @@ def run(ledger_path, usage, now=None, dry_run=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Clear quota cooldowns after usage shows the account recovered")
     parser.add_argument("--ledger", default=str(LEDGER_PATH))
+    parser.add_argument("--config", default=str(CONFIG_PATH))
+    parser.add_argument("--auth-state", default=str(AUTH_STATE_PATH))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     path = Path(args.ledger)
     now = int(time.time())
-    if path.exists():
-        ledger = load_ledger(path)
-        if not quota_targets(ledger, now):
-            return 0
     try:
         usage = get_usage()
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, RuntimeError) as exc:
@@ -141,6 +208,8 @@ def main(argv=None):
     cleared = run(path, usage, now=now, dry_run=args.dry_run)
     if cleared:
         print("cleared quota cooldown: " + ", ".join(cleared))
+    for provider, status in auth_alerts(usage, weighted_providers(args.config), now, args.auth_state, dry_run=args.dry_run):
+        print(f"needs re-auth: {provider} ({status})")
     return 0
 
 
