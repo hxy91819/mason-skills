@@ -590,7 +590,8 @@ def nudge_message(entry, sent, others):
         lines.append(f"- {others} more; run the reconcile command to see them")
     lines.append(
         "Handle each per bb-steward \"Closing reconciliation\": dispatch what the user has already decided and can "
-        "move now; for lines that really wait, write the state accurately and commit the workbook. Use only the four "
+        "move now. Check issue ownership before escalating. For transferred or dismissed issues, track only "
+        "remaining delivery dependencies and remove obsolete user waits. Commit the workbook. Use only the four "
         f"states: {sw.STATE_HINT}; a "
         "waiting-on-user line needs a to-do whose Blocks cell names it; a user to-do reason starts with one of "
         f"{', '.join(sw.TODO_CATEGORIES)}. The rules are in the \"Closing reconciliation\" section of bb-steward's "
@@ -783,7 +784,7 @@ class Checker:
             parts.append(f"Your context was just compacted (compaction {count} in total). The skill body is no longer "
                          "in context and the summary keeps only a paraphrase: before continuing, re-read bb-steward's "
                          "SKILL.md and the \"Judgment and invocation\" section of bb-model-routing, then read the "
-                         "workbook and requirement ledger, and record user requests from around the compaction "
+                         "workbook, active tasks, issue summaries and open requirement ledger rows, and record user requests from around the compaction "
                          "not yet entered. ")
         if handover_due:
             record["handover_notified"] = count

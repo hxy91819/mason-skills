@@ -47,6 +47,35 @@ class VerifyTests(unittest.TestCase):
         proc = self.run_cli("--json", *flags, mode=mode)
         return proc.returncode, json.loads(proc.stdout)
 
+    def test_compact_keeps_open_work_numbering_and_uncommitted_results(self):
+        stages = ''.join(f'- [x] Stage {n}: delivered\n' for n in range(1, 7))
+        todos = '| ID | Status | Item | Why only the user | Blocks |\n| --- | --- | --- | --- | --- |\n'
+        todos += ''.join(f'| A-D{n} | done | item {n} | — | — |\n' for n in range(1, 6))
+        todos += '| A-D0 | open | choose | direction: scope | Stage 7 |\n'
+        self.book.write_text('# Delivery\n[要求帳](要求帳.md)\n## Route\n' + stages +
+                             '- [ ] Stage 7: next ← waiting on user\n## Key decisions\n- retain\n## User to-dos\n' + todos)
+        self.assertEqual(self.cli('--compact')[0], 0)
+        git = ['git', '-C', str(self.book.parent)]
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['add', self.book.name], check=True)
+        subprocess.run(git + ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                              'commit', '-qm', 'baseline'], check=True)
+        before = self.book.read_text().replace('Stage 5: delivered', 'Stage 5: amended')
+        self.book.write_text(before.replace('waiting on user', 'after Stage 6: output'))
+        rc, result = self.cli('--compact')
+        self.assertEqual(result['failed_step'], 'reconcile')
+        self.assertIn('Stage 6: delivered', self.book.read_text())
+        self.book.write_text(before)
+        self.assertEqual(self.cli('--compact', '--dry-run')[1]['steps']['compact']['removed'], 3)
+        self.assertEqual(self.book.read_text(), before)
+        self.assertEqual(self.cli('--compact')[0], 0)
+        after = self.book.read_text()
+        for retained in ('Stage 5: amended', 'Stage 7', 'A-D5', 'A-D0', '- retain'):
+            self.assertIn(retained, after)
+        for gone in ('Stage 4:', 'Stage 6:', 'A-D4'):
+            self.assertNotIn(gone, after)
+        self.assertEqual(self.cli('--compact')[1]['steps']['compact']['removed'], 0)
+
     def test_summary_reports_success_and_reconcile_problems(self):
         proc = self.run_cli("--dry-run")
         self.assertEqual(proc.returncode, 0)
