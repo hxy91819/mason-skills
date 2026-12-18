@@ -151,10 +151,11 @@ python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode 
 git config core.hooksPath .githooks
 ```
 
-On POSIX, the default manifest sync also links `bb-dispatch` into `~/.local/bin`.
-Use `--mode apply --bb-dispatch-only` to install just this command. If the shell
-omits that directory from `PATH`, invoke it with
-`PATH="$HOME/.local/bin:$PATH" bb-dispatch --help`.
+On POSIX, the default manifest sync also links this repository's commands into
+`~/.local/bin`: `bb-dispatch` and `bb-quota-cooldown`. Use
+`--mode apply --bb-dispatch-only` to install just `bb-dispatch`. If the shell omits
+that directory from `PATH`, invoke a command with
+`PATH="$HOME/.local/bin:$PATH" <command> --help`.
 
 ## Available skills
 

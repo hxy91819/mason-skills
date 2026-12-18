@@ -46,8 +46,9 @@ python3 "$AUTOREVIEW_SYNC" --mode remove --skill my-skill
 
 依赖 PyYAML（`pip install pyyaml`）；缺失时脚本以退出码 2 给出安装提示。
 
-POSIX 上，默认清单的同步也检查或安装 `~/.local/bin/bb-dispatch`。仅处理命令入口时，在
-`--mode check` 或 `--mode apply` 后加 `--bb-dispatch-only`，跳过技能软链同步。
+POSIX 上，默认清单的同步也检查或安装本仓库放在 PATH 上的命令（脚本里的 `CLI_COMMANDS`）：
+`~/.local/bin/bb-dispatch` 与 `~/.local/bin/bb-quota-cooldown`。仅处理命令入口时，在
+`--mode check` 或 `--mode apply` 后加 `--bb-dispatch-only`，跳过技能软链同步（只装 `bb-dispatch`）。
 
 ## 外部项目来源
 

@@ -72,6 +72,12 @@ except ImportError:  # pragma: no cover - 环境错误走退出码 2
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COMMON_SKILLS = REPO_ROOT / "common-skills"
 DEFAULT_MANIFEST = REPO_ROOT / "config" / "skill-symlinks.yaml"
+# Commands this repository links into ~/.local/bin. Each skill's SKILL.md names its own command
+# and says when to run it; the table keeps one place that knows the script behind every name.
+CLI_COMMANDS = (
+    ("bb-dispatch", COMMON_SKILLS / "bb-model-routing" / "scripts" / "bb-dispatch"),
+    ("bb-quota-cooldown", COMMON_SKILLS / "bb-model-routing" / "scripts" / "clear_recovered_quota_cooldowns.py"),
+)
 MANIFEST_HEADER = """\
 # mason-skills 推荐 user-scope 软链清单
 # 维护规则见仓库 AGENTS.md「Skill 清单维护」；skill 入口为 $skill-manifest-sync。
@@ -397,25 +403,34 @@ def prompt_extra(name: str, detail: str, whitelist: Path) -> str:
     return read_answer(f"  {name}: delete [d], keep and whitelist [k], skip this run [n]? ")
 
 
-def sync_bb_dispatch(apply: bool) -> int:
-    script = COMMON_SKILLS / "bb-model-routing" / "scripts" / "bb-dispatch"
-    link = Path.home() / ".local" / "bin" / "bb-dispatch"
+def sync_command(name: str, script: Path, apply: bool) -> int:
+    link = Path.home() / ".local" / "bin" / name
     try:
         if not os.access(script, os.X_OK):
             raise OSError(f"missing or non-executable source: {script}")
         if link.is_symlink() and link.resolve() == script.resolve():
-            print(f"[ok] bb-dispatch: {link} -> {script}")
+            print(f"[ok] {name}: {link} -> {script}")
             return 0
         if apply:
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(script)
-            print(f"[created] bb-dispatch: {link} -> {script}")
+            print(f"[created] {name}: {link} -> {script}")
             return 0
         kind = "conflict" if link.is_symlink() or link.exists() else "create"
-        print(f"[{kind}] bb-dispatch: {link} -> {script}")
+        print(f"[{kind}] {name}: {link} -> {script}")
     except (OSError, RuntimeError) as exc:
-        print(f"[conflict] bb-dispatch: {exc}", file=sys.stderr)
+        print(f"[conflict] {name}: {exc}", file=sys.stderr)
     return 1
+
+
+def sync_commands(apply: bool, only: str = "") -> int:
+    """Link the commands this repository exposes on PATH; a skill's SKILL.md names its own."""
+    results = [sync_command(name, script, apply) for name, script in CLI_COMMANDS if not only or name == only]
+    return max(results) if results else 0
+
+
+def sync_bb_dispatch(apply: bool) -> int:
+    return sync_commands(apply, only="bb-dispatch")
 
 
 def run_apply(args: argparse.Namespace) -> int:
@@ -595,7 +610,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--whitelist", default="", help="local whitelist file (default: <skills dir parent>/skill-sync-whitelist.yaml)")
     parser.add_argument("--yes", action="store_true", help="apply mode: delete extra links without prompting")
     parser.add_argument("--bb-dispatch-only", action="store_true",
-                        help="check/apply only the POSIX CLI link in ~/.local/bin")
+                        help="check/apply only the POSIX CLI link ~/.local/bin/bb-dispatch")
     args = parser.parse_args(argv)
     if args.mode in {"register", "remove"} and not args.skill:
         parser.error(f"--skill is required for --mode {args.mode}")
@@ -614,7 +629,7 @@ def main(argv: list[str]) -> int:
             return sync_bb_dispatch(apply)
         skills_result = run_apply(args) if apply else run_check(args)
         if os.name == "posix" and not args.skills_dir and Path(args.manifest).expanduser().resolve() == DEFAULT_MANIFEST:
-            return max(skills_result, sync_bb_dispatch(apply))
+            return max(skills_result, sync_commands(apply))
         return skills_result
     if args.mode == "register":
         return run_register(args)
