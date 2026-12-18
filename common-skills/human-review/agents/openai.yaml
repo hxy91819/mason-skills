@@ -1,0 +1,6 @@
+interface:
+  display_name: "Human Review"
+  short_description: "先讲清 PR/MR 顶层设计，再评估领域归属、兼容性与发布风险"
+  default_prompt: "用 $human-review 评审这个 PR/MR，先讲背景和顶层设计，再对照目标仓库的规范判断方案与发布条件。"
+policy:
+  allow_implicit_invocation: false
