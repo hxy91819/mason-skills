@@ -154,8 +154,8 @@ def check_workbook(text: str, max_nonempty_lines=DEFAULT_MAX_NONEMPTY_LINES,
     if len(nonempty_lines) > max_nonempty_lines:
         warnings.append(
             f"{len(nonempty_lines)} non-empty lines exceed the suggested {max_nonempty_lines}; check for running "
-            "logs or detailed matrices that belong back in project docs/issues. Completed stages and entries that "
-            "still bind stay."
+            "logs or detailed matrices that belong back in project docs/issues. Use verify --compact for committed "
+            "history and keep all active dependencies and binding decisions."
         )
     if len(decisions) > max_decisions:
         warnings.append(
@@ -418,6 +418,7 @@ def parse_todos(parsed):
 
         todos.append({
             "line": lineno,
+            "id": cell("ID"),
             "status": cell("Status"),
             "item": cell("Item"),
             "reason": cell("Why only the user"),
@@ -785,11 +786,8 @@ def workbook_location(repo=None):
     return common.parent / ".local" / "steward", common
 
 
-ALIGN_NOTE = ("New steward: before dispatching anything or sending child threads instructions, load $grilling and "
-              "align with the user. State your understanding of the goal, its scope, what is off-limits, the "
-              "decisions already made and the next step, and ask only what the workbook, ledger and hand-off do not "
-              "answer. Child-thread reports that arrive meanwhile are only recorded. Start work once the user "
-              "confirms. If grilling is not installed, skip this.")
+START_NOTE = ("Recover confirmed scope and dependencies. Dispatch ready work. Hand unresolved design or scope "
+              "choices to the user as issues for a separate session. Pause only dependent work.")
 
 
 def init_workbook(repo=None):
@@ -832,7 +830,7 @@ def init_workbook(repo=None):
         subprocess.run(["git", "-C", str(path), "init"], capture_output=True,
                        text=True, check=True, timeout=10)
     return {"path": str(path), "created": created,
-            "ignored_by": result.stdout.strip(), "imported": sorted(imported), "next": ALIGN_NOTE}
+            "ignored_by": result.stdout.strip(), "imported": sorted(imported), "next": START_NOTE}
 
 
 def format_workbook(path, *, dry_run=False, verbose_warnings=False):
@@ -854,6 +852,49 @@ def format_workbook(path, *, dry_run=False, verbose_warnings=False):
 def reconcile_local(text, live):
     threads = fetch_threads(reconcile_workbook(text)["referenced_threads"]) if live else None
     return reconcile_workbook(text, threads=threads)
+
+
+def compact_history(text, baseline):
+    """Keep recent results and each numbering series. Only drop rows recoverable verbatim from HEAD."""
+    if not baseline:
+        return text, 0
+    parsed = parse_workbook(text)
+    lines = parsed['lines']
+    committed = set(baseline.splitlines())
+    route = parsed['sections'][ROUTE]
+    dependencies = []
+    for _, marker, state in unfinished_route_rows(text, datetime.now()):
+        if state == STATE_QUEUED_AFTER:
+            _, literal, rest = vocab.match_state(marker)
+            dependencies.append(vocab.queued_target(literal, rest)[0])
+    completed = []
+    protected = set()
+    previous = None
+    for number, raw in route:
+        match = CHECKBOX_RE.match(raw.strip())
+        if match:
+            previous = number
+            if match.group(1).lower() == 'x':
+                completed.append(number)
+                if any(refers_to(target, row_head(match.group(2))) for target in dependencies):
+                    protected.add(number)
+        elif raw.strip() and previous:
+            protected.add(previous)  # Nonstandard stage with continuation text.
+    highest = {}
+    finished = []
+    for todo in parse_todos(parsed):
+        match = re.fullmatch(r'(.*D)([0-9]+)', todo['id'])
+        if not match:
+            continue
+        prefix, value = match.groups()
+        highest[prefix] = max(highest.get(prefix, (-1, 0)), (int(value), todo['line']))
+        if vocab.todo_status(todo['status']) == vocab.TODO_DONE:
+            finished.append(todo['line'])
+    protected.update(number for _, number in highest.values())
+    drop = {n for n in completed[3:] + finished[3:] if n not in protected and lines[n - 1] in committed}
+    if not drop:
+        return text, 0
+    return '\n'.join(raw for n, raw in enumerate(lines, 1) if n not in drop) + '\n', len(drop)
 
 
 def verify_workbook(path, args, check_args):
@@ -879,6 +920,13 @@ def verify_workbook(path, args, check_args):
             if steps[stage]["ok"]:
                 stage = "reconcile"
                 steps[stage] = reconcile_local(text, args.live)
+                # Reconcile first so a completed prerequisite cannot disappear before its waiter moves.
+                if steps[stage]['ok'] and args.compact:
+                    stage = 'compact'
+                    compacted, count = compact_history(text, head_content_for(path))
+                    if count and not args.dry_run:
+                        path.write_text(compacted)
+                    steps[stage] = {'ok': True, 'removed': count}
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         steps[stage] = {"ok": False, "errors": [str(exc)]}
     ok = steps[stage]["ok"]
@@ -895,6 +943,7 @@ def parser():
     p.add_argument("--file", help="Workbook or requirement ledger Markdown file")
     p.add_argument("--ledger", help="verify: override the workbook header's ledger entry (local path)")
     p.add_argument("--dry-run", action="store_true", help="verify: format in memory without writing the workbook")
+    p.add_argument('--compact', action='store_true', help='verify: trim older committed completions after reconciliation')
     p.add_argument("--json", action="store_true", help="verify/ledger-check: print the full JSON")
     p.add_argument("--verbose-warnings", action="store_true", help="verify --json/format: list each historical-time warning")
     p.add_argument("--repo", help="init/path: project path; other modes: absolute path of the Git source repository")
@@ -921,6 +970,9 @@ def report_result(args, res):
         warnings = sum(len(result.get("warnings", [])) for result in results)
         status = "ok" if res["ok"] else f"failed ({res.get('failed_step', args.mode)})"
         summary = f"{args.mode} {status}, {len(errors) + problems} problems, {warnings} warnings"
+        if 'compact' in steps:
+            action = 'to trim' if args.dry_run else 'trimmed'
+            summary += f", {steps['compact'].get('removed', 0)} historical rows {action}"
         if errors:
             summary += ". " + " ".join(errors[0].splitlines())
         print(summary)
@@ -930,8 +982,8 @@ def report_result(args, res):
 def main():
     cli = parser()
     args = cli.parse_args()
-    if (args.ledger is not None or args.dry_run) and args.mode != "verify":
-        cli.error("--ledger/--dry-run apply only to verify")
+    if (args.ledger is not None or args.dry_run or args.compact) and args.mode != "verify":
+        cli.error("--ledger/--dry-run/--compact apply only to verify")
     if args.verbose_warnings and args.mode not in ("format", "verify"):
         cli.error("--verbose-warnings applies only to format/verify")
     if args.ledger_kind != "standard" and args.mode != "ledger-check":

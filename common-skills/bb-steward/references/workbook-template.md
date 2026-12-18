@@ -5,7 +5,7 @@ project wins. If the directory is missing, run `steward_workbook.py --mode init`
 ledger are committed only to the local git in that directory, never pushed, no MR. The three sections are fixed;
 a section with no content says `none`. Admission criteria: SKILL.md "Workbook"; route states: "Closing
 reconciliation". When the project already has a roadmap or decision registry, the route and key-decision
-sections hold only links and the current position; the example lines in the template are for projects without them.
+sections link to those sources and show current branches and waits; the example lines in the template are for projects without them.
 
 Section headings, the `←` state keywords, the to-do table header, the to-do status values (`open`/`done`), the
 "why only the user" categories and `not blocking` are literals parsed by `scripts/`. Free-text content in `<…>`
@@ -38,7 +38,8 @@ Updated: <YYYY-MM-DD>; per-item status, results and material in [Requirements le
 | D3 | done | <what to do> | ... | — | ... | ... | <YYYY-MM-DD> | — |
 ```
 
-After every edit run `steward_workbook.py --mode verify --file <workbook path>`; the script writes completion times
+After every edit run `steward_workbook.py --mode verify --compact --file <workbook path>`. It trims older committed
+results after reconciliation per SKILL.md “Workbook”. The script writes completion times
 in Singapore time, sorts and validates; commit once it passes. Keep the route time comments the script generates.
 Missing historical completion times show as `unverified`; never guess dates.
 

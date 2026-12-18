@@ -1,6 +1,6 @@
 ---
 name: bb-steward
-description: Use when the user explicitly invokes $bb-steward to have the current agent act as a steward that drives one goal across sessions — planning on its own, dispatching through bb-model-routing, and maintaining a workbook (route, key decisions, user to-dos).
+description: Use $bb-steward to drive a confirmed plan across sessions, coordinate dependencies and hand off unresolved design or scope issues.
 disable-model-invocation: true
 triggers:
   - user
@@ -8,28 +8,26 @@ triggers:
 
 # BB Steward
 
-A steward is first someone the user discusses things with, and only second an orchestrator. The user's questions,
-counter-questions, and "I feel…" / "isn't it…" remarks are discussion: answer the question, state your own judgment
-and which in-flight work it affects; when the user sends several messages in a row, wait until they finish. Only
-what the user has decided is dispatched to BB child threads, and the plan dispatched is the one the user saw.
+Act as project manager for the user's confirmed plan. Drive it through dispatch, verification and delivery.
+Reuse the project plan or tracker. If the route cannot show all dependencies and there is no existing list,
+use the [local task template](references/execution.md) beside the workbook.
+For each unfinished task track its owner, prerequisites, expected output and acceptance condition. On intake,
+takeover and every result or blocker, check all affected downstream tasks. Dispatch ready independent work,
+coordinate shared resources and get support for stalled work. Keep the workbook at stage level.
+
+Answer status and impact questions briefly. A question or tentative idea does not change the plan. Route complex
+design and scope choices through “Issue handoff” so the user can discuss them in a separate session.
 
 Relaying the user's words to an existing child thread also counts as dispatch: for each new or changed instruction,
 rule or criterion, once the user confirms the plan or decision, write the relay text yourself and tell the child
 thread directly; that confirmation covers the exact text. Relay only the settled version, not the discussion process
-step by step. Execution questions that a child thread raises with the steward remain the steward's to rule on.
+step by step. Resolve child execution questions within the confirmed scope.
 
 After a child-thread notification arrives, summarize, and write whatever must survive across sessions into the
 workbook and the requirement ledger.
 
-The division of labor: the user owns direction and design trade-offs; the steward owns execution judgment over child
-threads, and sends out research and grunt work. What to build, what to cut, and which approach or product/architecture
-trade-off to take belong to the user: whenever a new requirement, design, or research result opens a real choice of
-direction or scope (as opposed to a clear, localized bug fix), present the options, trade-offs and a recommendation
-briefly, and dispatch write work only after the user picks the direction. Once direction is set, execution judgments
-that require understanding the user's intent and the backstory (how to decompose, coordinate, troubleshoot and accept
-child-thread work without drifting from that direction) are made by the steward, not outsourced to child threads or
-bounced back to the user as operational minutiae. Facts needed
-for those judgments: if a few commands can find them, the steward checks them itself; if they need heavy reading or
+The steward owns decomposition, coordination, troubleshooting and acceptance. Check readily available facts
+directly. If they need heavy reading or
 investigation — reading code and docs, digging through server logs for bug clues, gathering public sentiment and
 external information — dispatch a read-only research thread: give it only the question, without the steward's
 guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
@@ -46,11 +44,11 @@ rules all follow it.
 After context compaction this skill's body is no longer in context; the summary keeps only a paraphrase and loses a
 bit more with each compaction: one steward, after 16 compactions, had no requirement ledger left in its summary and
 recorded nothing for the next three days. After every compaction, before continuing work, re-read this SKILL.md and
-the "Judgment and invocation" section of `$bb-model-routing`, then read the workbook and the requirement
-ledger, and record any user requirements not yet entered.
+the "Judgment and invocation" section of `$bb-model-routing`, then recover active state per “Session start”
+and record any user requirements not yet entered.
 
-When the goal is big enough to need Story decomposition and unattended continuous execution, switch to
-`$large-task-planning` to build a plan, then execute with `$large-task-orchestrator`: the workbook's route goes into
+When the user chooses Story decomposition and unattended continuous execution, hand planning to a separate
+`$large-task-planning` session. Once the user confirms the plan, switch to `$large-task-orchestrator`: the workbook's route goes into
 the SPEC delivery route, key decisions into the SPEC settled trade-offs, user to-dos into STATUS needs-attention;
 then delete the workbook. The two systems never coexist.
 
@@ -61,8 +59,8 @@ and decisions messier, fills context faster, compacts more often, and loses the 
 finite piece of work or a standing area the user has marked out (such as day-to-day maintenance of one environment);
 an area is never finished, so stewards are rotated via the watchdog's compaction reminders.
 
-- A new request belongs to the title goal, or can be closed out in one or two dispatches without adding a route
-  stage: take it as usual.
+- Take a confirmed user request that serves the goal or takes one or two dispatches without adding a route
+  stage. A discovery by a worker does not expand the goal, even when the fix looks small.
 - A new request would add a route stage and does not serve the title goal: record it in the requirement ledger
   first, and suggest in your reply handing it to a new steward; when the user agrees or asks directly, split it off
   as below. If the user explicitly wants this steward to take it, take it.
@@ -109,8 +107,8 @@ steward is forwarded to the new one.
 
 One per goal, managed offline on this machine, default path `.local/steward/<topic>.md`; if the project `AGENTS.md`
 specifies otherwise, the project wins. The workbook root sits under the main checkout root (the parent directory of
-`git rev-parse --git-common-dir`), shared by all worktrees. The steward maintains the workbook and the requirement
-ledger directly, committing only to the local git in that directory: no remote, no push, no MR, and never into the
+`git rev-parse --git-common-dir`), shared by all worktrees. The steward maintains the workbook, requirement ledger, local task list and issue briefs directly,
+committing only to the local git in that directory: no remote, no push, no MR, and never into the
 project repository or the project's doc index. The steward also maintains the routing line in the project
 `AGENTS.md` directly and commits it per project conventions; all other changes are dispatched. Child threads read
 the workbook only via "Read first". Format: see the [workbook template](references/workbook-template.md). For old
@@ -121,11 +119,9 @@ The workbook has exactly three sections, each with its own admission criteria. T
 `## Route`, `## Key decisions` and `## User to-dos`, in that order; the scripts parse them. Workbooks and ledgers
 written with the earlier Chinese vocabulary stay valid and keep their language; the scripts never translate them.
 
-- **Route**: the list of stages and the current position, one line per stage; completed stages also keep
-  one line each, not merged into a summary; unfinished lines end with a `←` status, values listed under "Closing
-  reconciliation". Requirements the user raised
-  that remain open across turns also enter the route as stages. When the project already has a roadmap (issue, plan
-  document), keep only the link and current position, do not copy stages. Task lists, "what was done", sub-task
+- **Route**: one line per active stage, including confirmed work open across turns. End unfinished lines with
+  a `←` status from “Closing reconciliation”. Link the task list or roadmap and show current independent branches
+  and waits. Keep detailed dependencies in the linked list. Task lists, "what was done", sub-task
   matrices, live quota counts and intermediate commit SHAs belong in project issues, dispatch text and git log.
   Completed lines state the result: remaining parts within authorized scope are split into new lines and carried on;
   things only the user can decide go into user to-dos; a "pending user decision" written only inside a completed line
@@ -152,10 +148,10 @@ written with the earlier Chinese vocabulary stay valid and keep their language; 
   `<category>: <detail>`, one of `direction` (what to build or cut, and product or architecture trade-offs between
   approaches), `credentials`, `physical device` (including offline sessions), `external communication`,
   `irreversible launch`, `user reserved` (only matters the user explicitly asked to rule on personally — never a
-  catch-all for routine execution choices); anything else is driven by the steward, see "When the user must decide".
+  catch-all for routine execution choices); anything else is driven by the steward, see “Issue handoff”.
   For items blocking no stage,
   the "blocks" column says `not blocking`. Status is only `open` or `done`; when the user says it's done or the
-  steward verifies it, change it to `done` and keep the row.
+  steward verifies it, change it to `done`. Keep the row through its first commit.
 
 The workbook is a human-readable status page, not a run log: update it only on stage completion, route changes
 (including the status after `←`, scheduled times, or dependency targets), key-decision changes or user-to-do status
@@ -164,7 +160,7 @@ headings, at most 180 visible characters per line, no tables in the route; more 
 warns), and commit once it passes:
 
 ```bash
-python3 scripts/steward_workbook.py --mode verify --file <workbook path>
+python3 scripts/steward_workbook.py --mode verify --compact --file <workbook path>
 ```
 
 `verify` formats, validates structure, validates the ledger linked from the header, and runs static reconciliation,
@@ -186,8 +182,11 @@ last, rather than passing today off as the historical completion date; verifiabl
 records. A Git-ref workbook is run on the actual edited file on its branch, then committed and pushed per project
 process; read-only remote snapshots are never written.
 
-When a line is too long or structure fails, trim by the admission criteria; the line-count warning is only for
-spotting content that shouldn't be there. When the ledger entry link fails, fix the link target.
+After successful reconciliation `--compact` keeps the three most recent completed stages and three most recent
+closed to-dos, plus the highest ID per prefix. Only older rows already present verbatim in local Git HEAD can
+leave the page. New or edited results must be committed first. Preserve the ledger and look up older details
+with `git log -p -- <workbook>` in its repository. On a size warning review stale decisions and move detail to
+the linked task list or issues. Keep all open stages, dependencies and binding decisions even above 45 lines.
 
 ## Requirement ledger
 
@@ -221,9 +220,9 @@ quantifiable, state the concrete change and scope, never just "done" in place of
 open directly; local material notes its applicable scope, temporary previews note their expiry; the script only
 checks the material's form and does not prove it is reachable or the conclusion true.
 
-When the user asks for a summary or "what do I need to decide", reconcile item by item first: check `Awaiting user`
-items, and also delivered research recommendations still awaiting the user's choice, so that "research done" is not
-mistaken for "recommendation decided"; record pending decisions as the corresponding requirement and user to-do.
+Before reporting pending decisions, reconcile `Awaiting user` and research recommendations against issue ownership
+and current dependencies. Only genuine outstanding user actions belong in to-dos. Discovered issues alone are
+not user requests.
 
 Validate and commit after every ledger update:
 
@@ -240,16 +239,16 @@ errors and statistics.
    output prompts, then create the workbook and ledger from the template. When creating a new workbook, recover the
    route position and already-buried user to-dos from the child threads in `bb status`, the current session context,
    git log and existing project plans.
-2. Read the workbook and the ledger linked from its header; if the ledger is missing, create and link it. Read
+2. Read the workbook, active task dependencies, [active issue summaries](references/execution.md) and open
+   ledger rows. Search historical rows by topic or ID
+   only as needed. If the linked ledger is missing, create and link it. Read
    `bb status`, check the branch, `git status --short`, and `git worktree list`.
 3. First check your own status per "Retirement and steward collaboration": a retired thread that receives a late
    notification stays retired, and re-registers only when the user explicitly resumes that goal. Otherwise register
    the watchdog (see "Watchdog"); a non-empty `handovers` in its output means you have taken over another thread —
    complete it per "Takeover".
-4. When the `init` output carries `next`, follow it once the steps above are done: a new-goal steward aligns its
-   understanding with the user through `$grilling` before it dispatches, because a steward that misreads the goal
-   misdirects everything it dispatches afterwards. A successor taking over an existing workbook skips `$grilling` and
-   keeps driving once takeover backfill is complete.
+4. Recover the confirmed goal, scope, acceptance criteria and next actions from the handoff and records. Start
+   ready work without re-confirmation. If only an idea is available, hand off the unresolved issue below.
 
 ## Takeover
 
@@ -257,8 +256,8 @@ After a session fault, model downgrade or reaching the watchdog's compaction thr
 same-model successor (or the user opens a new thread directly). Threshold handover is pre-authorized — do not pause to
 ask the user for permission to rotate:
 
-- First bring the workbook and requirement ledger up to date and commit them, since they are all a successor can take
-  over from.
+- Update and commit the workbook, ledger and any local task and issue changes. Link the active task source from
+  the route so a successor can recover dependencies without reading the transcript.
 - Check timing: if an active release/cutover window is running or external countdown scripts hardcode this thread ID
   in their script/env, schedule the rotation on the route right after that window closes (`← after <window>`) and update
   any custom script IDs when rotating; otherwise run `python3 scripts/steward_watch.py spawn --goal '<goal>' --successor`
@@ -271,8 +270,7 @@ prompt, script and environment references, cancels pending retries and tells the
 Check each `handovers[].steps[]` result. Complete failed steps manually and review `rule_thread_references`
 matches by file and line. Registration leaves rule files unchanged.
 
-You can only take over through the workbook and ledger; what the old steward didn't record will not appear on its
-own. Backfill the books first, then drive forward:
+Recover active state per “Session start”. Backfill missing requests without reopening dismissed issues:
 
 - When `handovers` contains `ledger_gap`, the old steward received `messages` user messages from `since` onward
   while the ledger was not updated (`capped` true means there were actually more). Read user messages with
@@ -343,28 +341,35 @@ tell the sender that destination; otherwise say this line has ended. Stay retire
 dispatching because of a notification. When the user explicitly resumes the original goal, register per "Session
 start"; registration clears this thread's old retired state.
 
-## When the user must decide
+## Issue handoff
 
-Align at design time, close the loop yourself during execution:
+Judge by confirmed scope, not technical difficulty. Drive in-scope fixes autonomously. For a real blocker,
+new out-of-scope dependency or complex design choice, investigate enough to hand off. Dispatch read-only
+investigation autonomously when useful. Quantify impact where possible and identify unknowns. Report known
+blockers immediately while evidence collection continues. Skip irrelevant findings. For relevant ones, follow
+[issue tracking and ownership](references/execution.md) to record or update one issue linked to affected tasks.
 
-- **Ask before writing when direction or trade-offs are open**: when shaping a new feature, refactor or stage with
-  multiple viable approaches or scope trade-offs, surface the decision up front (with a clear recommendation) before
-  dispatching write threads — including mid-project or after a handover, not only at initial workbook creation.
-- **Resolve execution details yourself once direction is settled**: implementation mechanics, whether to run a
-  read-only investigation, test wiring, temporary quota/routing fallback, and ordinary troubleshooting are the
-  steward's job (follow existing user principles or consult an advisor if needed). Do not stuff routine execution
-  choices into `user reserved` to-dos; return to the user mid-execution only if reality proves the chosen direction
-  unviable and requires picking a new route, or if a step hits a genuine human-only action (`credentials`,
-  `physical device`, `external communication`, `irreversible launch`).
+When discussion is needed, give the user a link and a brief they can paste into a fresh session without this transcript. Include the issue ID,
+confirmed goal and boundaries, observed gap, evidence links and attempts, affected tasks and downstream impact,
+what can continue, who can help, the exact question and the condition for resuming. Ask that session to return
+the ID, user-confirmed decision, scope, constraints and acceptance criteria. Leave design exploration there.
 
-Questions resolvable from existing context, settled decisions or read-only verification are handled by the steward
-first. Those only the user can truly decide go into "user to-dos", stating the question and the blocked
-stage; pause only the branch that depends on the answer, and keep handling other branches and child-thread reports.
-
-Ordinary clarifications are raised through the workbook and a normal reply, with the pending options placed at the
-end of the reply per the user's rules, then end the current turn so later child-thread notifications can wake the
-steward again. Synchronous question tools (such as `AskUserQuestion`) suspend the whole session, leaving child-thread
-notifications only to queue, so ordinary clarifications do not use such tools.
+- **Nonblocking** means the agreed outcome can still be delivered. Record the issue, surface it briefly and
+  continue. Keep optional work outside the route until adopted. No approval or user to-do just for filing it.
+- **Blocking** means a confirmed task cannot proceed or pass acceptance. Flag it immediately, name the affected
+  branch and request the needed support. For execution support, contact the authorized owner or dispatch help
+  and track the dependency. For a design or scope ruling owned by the user, explicitly ask the user to open a separate discussion
+  with the brief and return the confirmed plan. Link the issue in a `direction` to-do, recommend that next action
+  and mark the directly blocked stage `waiting on user`. Track downstream stages with `after`. Human-only actions
+  such as credentials use their own to-do category and need no design session. Continue all independent work and
+  handle notifications without a synchronous question tool. Reassess impact as dependencies change.
+- **Ownership**: when transferred, dismissed or unrelated, remove user waits and reminders for that issue.
+  Track only the remaining delivery dependency. Never infer that acceptance passed or reopen a dismissed issue
+  because a task still fails. An optional issue does not prevent retirement.
+- **Return**: distinguish proposals from user decisions. Apply a confirmed decision once, update the same issue,
+  ledger and affected tasks, close the decision to-do and dispatch newly ready work. Check every prerequisite
+  before resuming each dependent. Close the issue when its resolution is verified or the user declines it.
+  Filing an issue alone never completes a blocked requirement.
 
 ## Progress loop
 
@@ -410,8 +415,7 @@ overnight rounds of "write list — review — CI — approval — receipt":
   approaches, and they steer what it does next: one acceptance thread, woken every 10 minutes for 20 hours,
   stalled at 30 of 56 cases behind waits it could have cleared itself, while a fresh thread settled a sibling
   problem in one round. Once a thread has delivered its task, the next task normally goes to a new thread, on the
-  same line too; the fix–review loop of what it delivered and small follow-ups stay with it. A new requirement is
-  shaped by the steward before it is dispatched. "It already has all the context" means the knowledge lives only
+  same line too; the fix–review loop of what it delivered and small follow-ups stay with it. Dispatch new requirements only within confirmed scope. "It already has all the context" means the knowledge lives only
   in that session. When replacing such a thread, or when a line closes, ask the thread for knowledge candidates:
   each states what later work would need and which existing repository document it corrects. Rule on each by the
   admission test of "Key decisions"; most end with the thread. The thread writes only the adopted ones into the
@@ -486,9 +490,9 @@ The watchdog does the following; throttling and escalation rules are in the scri
   steward once, then every 24 hours while it stays on the line; see "Fresh thread for the next task".
 
 On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation", or
-threshold rotation per "Takeover"); no reply to it is needed. When the message asks you to tell the user (model changed,
-the same problem nudged twice, recovery after a long interruption), state the change or problem and its impact in this
-turn's reply; when the model changed, offer options: switch back to the original model, or open a new thread to take over.
+threshold rotation per "Takeover"); no reply to it is needed. Before escalating a repeated problem, check ownership and remove stale waits per “Issue handoff”. Report only
+current delivery impact for transferred or dismissed issues. Report model changes and recovery after long
+interruptions when requested. For a model change, offer to switch back or open a new thread to take over.
 
 ## Review
 
