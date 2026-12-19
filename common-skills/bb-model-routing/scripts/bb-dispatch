@@ -875,7 +875,7 @@ def on_failure_command(args, call=bb, now=None):
 
     def cooled(reason, data):
         result = {"action": "cooled", "reason": reason,
-                  "message": f"{reason}; recorded as failed and cooled {target}. Rerun bb-dispatch with the original difficulty and full task text (or --redispatch) to switch candidates."}
+                  "message": f"{reason}; recorded as failed and cooled {target}. Check current decisions before --redispatch; supply --task with the full updated brief if changed."}
         cooldown = health_cooldowns(data, now).get(health_key(entry.get("provider"), entry.get("model")))
         if cooldown:
             result["cooldown"] = {**cooldown, "remaining_seconds": cooldown["until"] - now}
@@ -1360,8 +1360,8 @@ def resolve_escalation(args, call):
 
 
 def restore_redispatch(args, call, source_id, thread):
-    if args.difficulty is not None or args.task is not None or args.escalate_from is not None:
-        raise DispatchError("--redispatch restores the original purpose, difficulty and task; it cannot be combined with --difficulty, --task or --escalate-from.")
+    if args.difficulty is not None or args.escalate_from is not None:
+        raise DispatchError("--redispatch restores the original purpose and difficulty; it cannot be combined with --difficulty or --escalate-from.")
     ledger = load_ledger(ledger_path_from(args), strict=True)
     entry = next((item for item in ledger["entries"]
                   if isinstance(item, dict) and item.get("id") == source_id), {})
@@ -1390,7 +1390,8 @@ def restore_redispatch(args, call, source_id, thread):
         opt_out = bool(thread.get("parentThreadId") and strip_report_protocol(original) == original)
     if opt_out:
         args.no_report_protocol = True
-    args.task = original
+    if args.task is None:
+        args.task = original
     args.difficulty = difficulty
     if entry.get("purpose") in PURPOSES:
         args.purpose = entry["purpose"]
@@ -2272,7 +2273,7 @@ def parser():
                    help="send the task alone without Goal or reporting instructions, e.g. for role simulations; parent notifications still apply")
     p.add_argument("--dry-run", action="store_true", help="validate read-only and print the launch arguments without creating a thread; with --on-failure only report the action, scheduling no retry and writing no ledger")
     modes = p.add_mutually_exclusive_group()
-    modes.add_argument("--redispatch", metavar="THREAD_ID", help="redispatch a cooled failed thread with its original difficulty and first-turn task text; excludes the original candidate when alternatives exist; accepts --fallback-from")
+    modes.add_argument("--redispatch", metavar="THREAD_ID", help="retry a cooled failed thread with its original difficulty; check current decisions first, passing --task with the full updated brief if changed (default: first-turn task); accepts --fallback-from")
     modes.add_argument("--concurrency-status", action="store_true", help="read-only view of current provider usage and pending concurrency reservations; independent of the statistics ledger")
     modes.add_argument("--release-reservation", metavar="RESERVATION_ID", help="remove the given reservation after confirming the creation result; active threads still count by live BB status")
     modes.add_argument("--on-failure", metavar="THREAD_ID", help="handle a child thread error: cool recognized quota failures immediately; "
