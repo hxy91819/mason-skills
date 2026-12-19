@@ -4,7 +4,7 @@
 
 ## 分工
 
-- **判断**（读者任务、构图、证据、克制）由 `reader-led-design` 负责，品牌 skill 不重写这些规则，只在 SKILL.md 开头指向它。
+- **判断**（读者任务、构图、证据、克制）由 `reader-led-design` 负责，品牌 skill 只需提示用户按需手动调用 `reader-led-design`，自身可独立使用。
 - **识别**（字标、logo、字体、色彩 token、版型壳、公开 CSS 或元件 API）由品牌 skill 负责。
 - 两者冲突时依 `reader-led-design` 的优先序：事实与隐私 > 既有技术栈 > 读者问题与证据 > 品牌识别 > 构图 > 细节。
 

@@ -1,6 +1,8 @@
 ---
 name: reader-led-design
-description: 以读者任务为起点设计页面与文件。撰写或改写需求、分析、报告类文件时；设计、实作或调整原型画面（列表、表单、详情、仪表板、图表）时；交付前自检「AI 生成感」反模式时；把客户 VI 规范整理成专案 skill 时使用。
+description: 按读者任务设计需求、分析报告和原型页面，检查呈现效果，整理品牌规范。
+disable-model-invocation: true
+triggers: [user]
 ---
 
 # 以读者任务为起点设计

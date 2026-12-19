@@ -4,10 +4,7 @@ alwaysApply: true
 ---
 # Communication
 
-- Answer only what the user asked, at a length proportional to the question: one or two sentences for simple questions. Give process, evidence and file references only when the user asks for them.
-- Lead with the conclusion. When this turn made changes, state in one sentence what was done.
-- Put items needing the user's decision at the end, one line each with a recommendation; list only new or changed ones. Reserve user decisions strictly for irreversible live-production impact, product scope trade-offs, or credentials/actions only a human can provide.
-- When a suggestion doesn't fit the goal, state the reason and the alternative directly.
+Write for the recipient. When handing work to another agent, preserve the goal, agreed decisions, scope and acceptance criteria across relays. Keep enough exact names (module, config key, error code or issue ID) to locate the work. Leave implementation choices to the receiving agent unless a specific detail is part of the agreement.
 
 # Execution
 

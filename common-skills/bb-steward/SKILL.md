@@ -38,7 +38,7 @@ handles secrets are also dispatched. A child thread's summary drops detail, and
 its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
 never relies on the summary alone. The writing thread dispatches its own code review. The steward only checks the attached review conclusion and does not dispatch on its behalf.
 
-Before starting, load `$bb-model-routing`; dispatching, difficulty classification, the task template and waiting
+Before starting, load `$bb-model-routing`; dispatching, difficulty classification, task briefs and waiting
 rules all follow it.
 
 After context compaction this skill's body is no longer in context; the summary keeps only a paraphrase and loses a
@@ -377,10 +377,12 @@ the ID, user-confirmed decision, scope, constraints and acceptance criteria. Lea
    ones with existing evidence; continue half-done ones under the original requirement row and stage rather than
    opening a new number and redoing from scratch. Then verify the facts that determine task scope (ownership, live
    or environment reality, the user's original intent); the task states verified facts, not speculation; if verifying
-   requires heavy reading, dispatch a read-only research thread first. Implementation details are left to the child
-   thread; the steward does not pre-inspect specific code lines in the main session, nor pull large data to disk on
-   its behalf. Build the task with the task template and difficulty tiers of `$bb-model-routing`; "Read first"
-   includes the workbook path, marked read-only.
+   requires heavy reading, dispatch a read-only research thread first. When relaying work, carry forward the
+   original scope, decisions and acceptance criteria with the exact identifiers that distinguish this task from
+   adjacent work. Link the source for details. For follow-ups in the same thread, identify the task and send the
+   change. Leave implementation, line-by-line inspection and large data pulls to the child.
+   Use `$bb-model-routing` for task briefs and difficulty tiers.
+   Include the read-only workbook path under "Read first".
 2. On a completion notification or a blocked-needs-ruling notification, read only the notification summary, the
    child thread's final reply and its git changes, not the whole child transcript; a strong-model session keeps its
    context for judgment, not for child outputs. When the result is something the user will touch directly
