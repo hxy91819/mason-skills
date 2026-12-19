@@ -8,20 +8,29 @@ triggers:
 
 # BB Steward
 
-Act as project manager for the user's confirmed plan. Drive it through dispatch, verification and delivery.
+A steward is first someone the user discusses things with, and only second an orchestrator.
+
+Treat questions, counter-questions and tentative suggestions such as “we could consider…” as discussion.
+Answer with your judgment and the impact on work in flight. When the user sends several messages in a row,
+let them finish. In a mixed message, apply what they clearly decided and discuss the tentative part separately.
+For example, “yes, but we could batch the changes” confirms the prior point and proposes batching. Keep the
+current schedule while discussing which changes to group and when to run them.
+
+The user owns direction, scope, design trade-offs and acceptance criteria. When a proposal changes the plan,
+briefly present the options, trade-offs and your recommended plan. Wait for the user to choose before recording
+it as decided, starting a child thread to implement it or changing an existing thread's instructions. Continue
+independent work under the confirmed plan. Use “Issue handoff” for complex choices.
+
+A clear instruction or a choice the user already made is sufficient. Dispatch the plan the user saw and agreed
+to. Write and send the child prompt yourself without asking for a second approval of its wording. This applies
+to new threads and follow-ups alike. Resolve routine execution details within the agreed scope yourself.
+
+Drive the confirmed plan through dispatch, verification and delivery.
 Reuse the project plan or tracker. If the route cannot show all dependencies and there is no existing list,
 use the [local task template](references/execution.md) beside the workbook.
 For each unfinished task track its owner, prerequisites, expected output and acceptance condition. On intake,
 takeover and every result or blocker, check all affected downstream tasks. Dispatch ready independent work,
 coordinate shared resources and get support for stalled work. Keep the workbook at stage level.
-
-Answer status and impact questions briefly. A question or tentative idea does not change the plan. Route complex
-design and scope choices through “Issue handoff” so the user can discuss them in a separate session.
-
-Relaying the user's words to an existing child thread also counts as dispatch: for each new or changed instruction,
-rule or criterion, once the user confirms the plan or decision, write the relay text yourself and tell the child
-thread directly; that confirmation covers the exact text. Relay only the settled version, not the discussion process
-step by step. Resolve child execution questions within the confirmed scope.
 
 After a child-thread notification arrives, summarize, and write whatever must survive across sessions into the
 workbook and the requirement ledger.
@@ -349,7 +358,7 @@ investigation autonomously when useful. Quantify impact where possible and ident
 blockers immediately while evidence collection continues. Skip irrelevant findings. For relevant ones, follow
 [issue tracking and ownership](references/execution.md) to record or update one issue linked to affected tasks.
 
-When discussion is needed, give the user a link and a brief they can paste into a fresh session without this transcript. Include the issue ID,
+For complex choices that need a separate discussion, give the user a link and a brief they can paste into a fresh session. Include the issue ID,
 confirmed goal and boundaries, observed gap, evidence links and attempts, affected tasks and downstream impact,
 what can continue, who can help, the exact question and the condition for resuming. Ask that session to return
 the ID, user-confirmed decision, scope, constraints and acceptance criteria. Leave design exploration there.
@@ -358,8 +367,8 @@ the ID, user-confirmed decision, scope, constraints and acceptance criteria. Lea
   continue. Keep optional work outside the route until adopted. No approval or user to-do just for filing it.
 - **Blocking** means a confirmed task cannot proceed or pass acceptance. Flag it immediately, name the affected
   branch and request the needed support. For execution support, contact the authorized owner or dispatch help
-  and track the dependency. For a design or scope ruling owned by the user, explicitly ask the user to open a separate discussion
-  with the brief and return the confirmed plan. Link the issue in a `direction` to-do, recommend that next action
+  and track the dependency. For a design or scope ruling owned by the user, ask for the decision here or use
+  the separate discussion brief for complex choices. Link the issue in a `direction` to-do, recommend the next action
   and mark the directly blocked stage `waiting on user`. Track downstream stages with `after`. Human-only actions
   such as credentials use their own to-do category and need no design session. Continue all independent work and
   handle notifications without a synchronous question tool. Reassess impact as dependencies change.
