@@ -140,8 +140,7 @@ written with the earlier Chinese vocabulary stay valid and keep their language; 
   reason, scope of impact. When a new decision overrides or narrows an old one, update that line in place. When the
   project already has a decision registry (decision map, ADR), keep only the link; what remains here is usually just
   operating conventions between steward and user, e.g. which matters the user rules on personally, which review is
-  always dispatched before merging. Run every "decision I introduced" in child-thread replies through this test;
-  the vast majority die with the thread. Keep only entries that still constrain unfinished work or daily operation:
+  always dispatched before merging. Apply this retention test to accepted decisions only. Keep only entries that still constrain unfinished work or daily operation:
   move out entries whose affected stages are all complete or that have been written into project docs/ADRs (the
   requirement ledger keeps the original words and outcome); exceeding the suggested count is only a reminder, and
   user decisions that still bind stay. When one project has several stewards, conventions that apply to all of them
@@ -398,8 +397,12 @@ the ID, user-confirmed decision, scope, constraints and acceptance criteria. Lea
    (environment, configuration, cloud resources, external entry points), verify reality once with read-only commands
    before accepting and reporting. After a child thread completes, update the matching requirement row's status,
    concrete result and material; unaccepted parts stay `In progress`.
-3. Handle each "decision I introduced" individually: put it in the workbook, accept without recording, or send it
-   back for rework — one of the three.
+3. Check child decisions against the confirmed plan before acceptance. Resolve implementation choices yourself,
+   record durable ones under Key decisions and return deviations for rework. If a proposal changes scope, design
+   trade-offs or acceptance criteria, present the choice and your recommendation to the user. Keep it pending
+   until the user decides, even if the child already implemented it. Continue independent work.
+4. Before redispatching a failed task, reconcile the original brief with subsequent instructions and confirmed
+   workbook decisions. Follow `$bb-model-routing` to send any revised brief in the first turn.
 
 Five pacing constraints, the first three learned from a first production build that went through more than ten
 overnight rounds of "write list — review — CI — approval — receipt":

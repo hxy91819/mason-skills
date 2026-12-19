@@ -1203,6 +1203,30 @@ environments:
         self.assertEqual(self.ledger_entry(result['result']['thread']['id'])['escalated_from'], tid)
         self.assertNotIn('keep the full task', self.ledger.read_text())
 
+    def test_redispatch_starts_with_latest_agreed_task_and_keeps_it_on_retry(self):
+        original = m.dispatch(self.args('--task', 'Implement A', '--parent-notifications', 'stuck'),
+                              self.fake, now=1000)['thread_id']
+        self.turn_ended(original, 1095)
+        self.threads[0].update(parentNotifications='stuck')
+        latest = 'Implement B\nKeep exports unchanged. Verify both formats.'
+        args = self.redispatch_args(original, '--task', latest)
+        self.requests[original].append({'type': 'client/turn/requested', 'data': {'source': 'message',
+            'input': [{'type': 'text', 'text': 'Consider C?'}]}})
+        retry = m.dispatch(args, self.fake, now=1100)['thread_id']
+        self.assertEqual(self.ledger_entry(retry)['escalated_from'], original)
+        self.assertNotIn(latest, self.ledger.read_text())
+        self.turn_ended(retry, 1195)
+        self.threads[-1].update(parentNotifications='stuck')
+        m.dispatch(self.redispatch_args(retry), self.fake, now=1200)
+        prompts = [c[c.index('--prompt') + 1] for c in self.calls if c[:2] == ('thread', 'spawn')]
+        self.assertEqual(prompts[1:], [latest + m.REPORT_PROTOCOL_ANCHOR + m.QUIET_REPORT_PROTOCOL] * 2)
+
+    def test_empty_redispatch_task_does_not_revive_old_instructions(self):
+        tid = m.dispatch(self.args(), self.fake, now=1000)['thread_id']
+        with self.assertRaises(m.DispatchError):
+            m.dispatch(self.redispatch_args(tid, '--task', '  '), self.fake, now=1100)
+        self.assertEqual(self.spawn_counter, 1)
+
     def test_redispatch_excludes_original_and_honors_fallback_from(self):
         self.chain_config(['primary', 'specialist', 'third'])
         config = m.yaml.safe_load(self.config.read_text())
