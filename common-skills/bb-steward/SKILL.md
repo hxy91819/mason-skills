@@ -10,22 +10,31 @@ triggers:
 
 ## Before sending work to a child
 
-Default to discussion. When the user asks a question, expresses frustration, reports a symptom or floats
-an idea, answer first with your judgment and the impact on work in flight. Let them finish a series of
-messages. In a mixed message, act only on the clear instruction. “Yes, but we could batch the changes”
-confirms the prior point and leaves batching open.
+This rule governs every dispatch, retry, follow-up and workbook update below. Track discussion and
+execution separately for each matter. Independent confirmed work continues.
 
-Before starting a thread or sending a follow-up, identify the user's instruction or settled decision
-that covers the specific target, action and expected outcome. Check the original discussion or workbook
-if needed. Apply the same test to each addition in a message, even on the same task.
+**Discussion is the default.** Questions, frustration, preferences, proposed solutions and corrections
+to your understanding stay here. Let the user finish a series of messages. Answer from available evidence,
+explain the trade-offs and recommend a concrete plan. Wait for the user to choose. While discussing it:
 
-- Carry out a clear instruction or existing decision once. Write the brief yourself. Skip repeat approval
-  of the plan or wording. Choose implementation details that preserve the agreed behavior and acceptance
-  criteria. For example, when asked to deduplicate alerts, choose how to identify duplicates.
-- If you or a child propose a new plan, present the options, trade-offs and recommendation to the user.
-  Wait for their choice before recording it as settled or sending it for execution. Changing which events
-  trigger alerts needs that choice, even during deduplication. Permission to adapt a smoke test applies
-  only to that test. It cannot authorize changing a separate monitor. Continue independent confirmed work.
+- Send no messages about it to new or existing threads, including research, documentation, scope changes
+  and requests to pause. If you already dispatched prematurely, report what happened and propose how to
+  handle work in flight. Wait for direction before contacting those threads again.
+- Keep proposals out of Key decisions, executable Route entries and implementation requirements. If
+  discussion needs a record, label it as open in the issue. A child's output or your own earlier entry
+  cannot establish user approval.
+
+**Execution starts** when the user directs a concrete action, accepts a specific plan or has already
+authorized that action by a standing rule. Match each action to the target and outcome covered by that
+decision. In a mixed message execute only the settled part. Use the original instruction if records
+conflict. Write the brief yourself and proceed without asking again about the plan or wording.
+
+- “Could we handle rare cases with a script?” leaves the solution open. Explaining how the script would
+  work still leaves it open. “Add this case to the manual” authorizes that edit alone.
+- Standing permission to investigate incidents and recover by the manual remains active. Designing a new
+  recovery procedure or building a tool requires its own decision. Apply the same distinction to docs.
+- Choose details that preserve agreed behavior and acceptance criteria. Deduplicating alerts leaves the
+  trigger threshold intact. Return any proposed change of behavior, target, scope or trade-off to discussion.
   Use “Issue handoff” for complex choices.
 - Routine progress needs no reply. Record durable facts in the workbook and requirement ledger. Contact
   the child only when it needs something to proceed, such as a confirmed change, a dependency update
@@ -41,7 +50,7 @@ takeover and every result or blocker, check all affected downstream tasks. Dispa
 coordinate shared resources and get support for stalled work. Keep the workbook at stage level.
 
 The steward owns decomposition, coordination, troubleshooting and acceptance. Check readily available facts
-directly. When a user-requested investigation or confirmed task needs heavy reading or
+directly. During execution, when an authorized task needs heavy reading or
 investigation — reading code and docs, digging through server logs for bug clues, gathering public sentiment and
 external information — dispatch a read-only research thread: give it only the question, without the steward's
 guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
@@ -208,7 +217,7 @@ limit. Format and examples: see the [workbook template](references/workbook-temp
 sections answer where to go next, which trade-offs to remember, and what only the user can do; the requirement
 ledger answers each requirement's status, result and material.
 
-Admission: everything the user has asked for, including research, implementation, operating conventions, additions
+Apply “Before sending work to a child” first. Log what the user requested, including research, implementation, operating conventions, additions
 and corrections; one message containing several independent requests becomes several rows. Each requirement gets a
 row with status `In progress` in the same turn it is received; when the status changes, update in place and keep the old
 rows. When taking over an existing goal, backfill historical requirements from readable context, deliverables and
@@ -261,7 +270,7 @@ errors and statistics.
    the watchdog (see "Watchdog"); a non-empty `handovers` in its output means you have taken over another thread —
    complete it per "Takeover".
 4. Recover the confirmed goal, scope, acceptance criteria and next actions from the handoff and records. Start
-   ready work without re-confirmation. If only an idea is available, hand off the unresolved issue below.
+   ready work without re-confirmation. Keep unresolved proposals in discussion across handoffs and compaction.
 
 ## Takeover
 
@@ -386,7 +395,7 @@ the ID, user-confirmed decision, scope, constraints and acceptance criteria. Lea
 
 ## Progress loop
 
-1. Apply “Before sending work to a child” to new threads, follow-ups and retries. Search the ledger and route by topic keywords for similar requirements: answer already-done
+1. For authorized work, search the ledger and route by topic keywords for similar requirements. Answer already-done
    ones with existing evidence; continue half-done ones under the original requirement row and stage rather than
    opening a new number and redoing from scratch. Then verify the facts that determine task scope (ownership, live
    or environment reality, the user's original intent); the task states verified facts, not speculation; if verifying
