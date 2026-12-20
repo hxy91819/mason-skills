@@ -260,9 +260,9 @@ errors and statistics.
 
 ## Takeover
 
-After a session fault, model downgrade or reaching the watchdog's compaction threshold, the steward hands over to a
-same-model successor (or the user opens a new thread directly). Threshold handover is pre-authorized — do not pause to
-ask the user for permission to rotate:
+After a session fault or model downgrade, the steward may hand over to a same-model successor. Context compaction
+only prompts the steward to reload its operating material. The steward or user decides manually whether to open a new
+thread:
 
 - Update and commit the workbook, ledger and any local task and issue changes. Link the active task source from
   the route so a successor can recover dependencies without reading the transcript.
@@ -498,13 +498,13 @@ The watchdog does the following; throttling and escalation rules are in the scri
   completion already notifies the steward.
 - When the steward's model changes (the model or reasoning level BB requested, or the model Claude Code actually
   replied with), it reminds once.
-- After every context compaction it nudges the steward to re-read the rules; when compactions accumulate to the
-  handover threshold, it instructs the steward to rotate autonomously via `spawn --successor` at the next safe point.
+- After every context compaction it nudges the steward to re-read the rules. A new steward is opened only when the
+  steward or user manually chooses the `Takeover` flow.
 - When a child thread on an `in progress` line was created 12 hours ago or more, it lists the thread to the
   steward once, then every 24 hours while it stays on the line; see "Fresh thread for the next task".
 
-On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation", or
-threshold rotation per "Takeover"); no reply to it is needed. Before escalating a repeated problem, check ownership and remove stale waits per “Issue handoff”. Report only
+On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation"); no
+reply to it is needed. Before escalating a repeated problem, check ownership and remove stale waits per “Issue handoff”. Report only
 current delivery impact for transferred or dismissed issues. Report model changes and recovery after long
 interruptions when requested. For a model change, offer to switch back or open a new thread to take over.
 

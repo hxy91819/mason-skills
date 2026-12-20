@@ -9,9 +9,8 @@ For each registered steward:
   session transcript; the first value is the baseline, each new deviation is reported once, a return to the
   baseline is only logged.
 - The same scan counts context compactions: after a compaction the skill body is gone from context, so every new
-  compaction asks the steward to re-read the rules, workbook and requirement ledger; at 4 in total (then every 2
-  more) the steward is instructed to open a same-model successor (`spawn --successor`) autonomously at the next safe
-  point. The count follows the thread; a successor thread starts from 0.
+  compaction asks the steward to re-read the rules, workbook and requirement ledger. The count follows the thread;
+  opening a successor remains a manual steward decision.
 - Running, queued messages, pending interaction or background activity: skip reconciliation and retries.
 - During reconciliation, child threads on "in progress" route lines that were created 12 hours ago or more are
   listed to the steward once, and again every 24 hours while they stay on the line: a long session carries stale
@@ -98,8 +97,6 @@ SUMMARY_LOW_RESOLVE_SHARE = 0.5
 SUMMARY_MIN_NUDGES = 3
 SUMMARY_FREQUENT_OUTAGES = 3
 LOG_UNREADABLE = "BB model log unreadable"
-HANDOVER_COMPACTIONS = 4
-HANDOVER_REPEAT_COMPACTIONS = 2
 LONG_LIVED_HOURS = 12
 LONG_LIVED_REPEAT_HOURS = 24
 LEDGER_STALE_MESSAGES = 5
@@ -768,16 +765,13 @@ class Checker:
     def check_compactions(self, tid, entry, count):
         record = entry.get("compaction")
         if record is None:
-            # First observation only records a baseline: no re-read reminder for past compactions, but a reached
-            # threshold still triggers the switch reminder.
-            record = entry["compaction"] = {"seen": count, "handover_notified": 0}
+            # First observation only records a baseline, so past compactions do not trigger a reminder.
+            record = entry["compaction"] = {"seen": count}
             fresh = 0
         else:
             fresh = count - record["seen"]
             record["seen"] = count
-        last = record["handover_notified"]
-        handover_due = count >= HANDOVER_COMPACTIONS and (not last or count - last >= HANDOVER_REPEAT_COMPACTIONS)
-        if fresh <= 0 and not handover_due:
+        if fresh <= 0:
             return
         parts = []
         if fresh > 0:
@@ -786,20 +780,11 @@ class Checker:
                          "SKILL.md and the \"Judgment and invocation\" section of bb-model-routing, then read the "
                          "workbook, active tasks, issue summaries and open requirement ledger rows, and record user requests from around the compaction "
                          "not yet entered. ")
-        if handover_due:
-            record["handover_notified"] = count
-            parts.append(f"This session has been compacted {count} times; the rules survive only as layered "
-                         "paraphrase and more gets lost each time. Handover is pre-authorized without asking the user: "
-                         "first bring the requirement ledger and workbook up to date; if an active release/cutover "
-                         "window or external script hardcoding this thread ID blocks immediate rotation, schedule the "
-                         "handover on the route right after that window closes, otherwise run "
-                         "`python3 scripts/steward_watch.py spawn --goal '<goal>' --successor` now (bb-steward "
-                         "\"Takeover\") and post a one-line `@thread:<new>` pointer here. ")
         self.persist()
-        note = event(self.now, tid, "compaction", count=count, new=max(fresh, 0), handover=handover_due)
+        note = event(self.now, tid, "compaction", count=count, new=max(fresh, 0))
         if not self.dry_run:
             try:
-                self.bb.tell(tid, f"{TAG} " + "".join(parts) + ("" if handover_due else "No reply to the watchdog needed."))
+                self.bb.tell(tid, f"{TAG} " + "".join(parts) + "No reply to the watchdog needed.")
                 note["ok"] = True
             except Exception as exc:
                 note.update(ok=False, detail=str(exc)[:200])
@@ -1658,9 +1643,6 @@ def report(state, events, now, since_minutes):
         outage = entry.get("outage")
         if outage and outage.get("escalated"):
             attention.append(f"{name}: turns failing for {(now - outage['since']) / 60:.0f} min, watchdog retried {outage['retries']} times")
-        compactions = (entry.get("compaction") or {}).get("seen", 0)
-        if compactions >= HANDOVER_COMPACTIONS:
-            attention.append(f"{name}: context compacted {compactions} times, suggest a new thread take over")
         for key, record in (entry.get("problems") or {}).items():
             if record.get("escalated"):
                 kind, _, label = key.partition("|")
@@ -1712,10 +1694,6 @@ def summary(state, events, now, days):
         if c["nudges"] >= SUMMARY_MIN_NUDGES and share is not None and share < SUMMARY_LOW_RESOLVE_SHARE:
             hooks.append({"hook": "nudge_ignored", "thread": tid,
                           "detail": f"{name} resolved {share:.0%} after nudges ({c['resolved']}/{handled}): check whether the reconciliation rules are too strict, or the steward has not read the current closing reconciliation"})
-        total = ((state["stewards"].get(tid) or {}).get("compaction") or {}).get("seen", 0)
-        if total >= HANDOVER_COMPACTIONS:
-            hooks.append({"hook": "long_lived_steward", "thread": tid,
-                          "detail": f"{name} compacted {total} times in total ({c['compactions']} in {days} days): switch stewards, or split new goals to a new steward"})
         if c["outages"] >= SUMMARY_FREQUENT_OUTAGES:
             hooks.append({"hook": "frequent_outage", "thread": tid,
                           "detail": f"{name} had {c['outages']} turn outages in {days} days: check account quota or model routing"})

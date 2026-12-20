@@ -754,7 +754,7 @@ class WatchTests(unittest.TestCase):
         self.workbook.write_text(GOOD.replace("Updated: 2026-10-26", "Updated: 2026-10-26; [Requirements ledger](workbook-requirements.md)"))
         return ledger
 
-    def test_each_new_compaction_asks_for_reread_and_fourth_asks_user_to_hand_over(self):
+    def test_each_new_compaction_asks_for_reread_without_automatic_handover(self):
         self.workbook.write_text(GOOD)
         compacted = lambda seq: {"seq": seq, "type": "thread/compacted", "data": {}}
         self.bb.logs = [compacted(1), compacted(2)]
@@ -769,30 +769,29 @@ class WatchTests(unittest.TestCase):
         self.assertNotIn("spawn --goal", self.bb.tells[0][1])
         self.bb.logs.append(compacted(4))
         self.tick(NOW + 180)
-        self.assertIn("compacted 4 times", self.bb.tells[-1][1])
-        self.assertIn("Handover is pre-authorized", self.bb.tells[-1][1])
-        self.assertIn("spawn --goal", self.bb.tells[-1][1])
+        self.assertIn("compaction 4 in total", self.bb.tells[-1][1])
+        self.assertNotIn("spawn --goal", self.bb.tells[-1][1])
+        self.assertNotIn("Handover", self.bb.tells[-1][1])
         self.bb.logs.append(compacted(5))
         self.tick(NOW + 240)
-        self.assertNotIn("spawn --goal", self.bb.tells[-1][1])  # after a reminder, wait 2 more
+        self.assertNotIn("spawn --goal", self.bb.tells[-1][1])
         self.bb.logs.append(compacted(6))
         self.tick(NOW + 300)
-        self.assertIn("compacted 6 times", self.bb.tells[-1][1])
-        self.assertIn("suggest a new thread take over", self.report(NOW + 300))
+        self.assertIn("compaction 6 in total", self.bb.tells[-1][1])
+        self.assertNotIn("suggest a new thread take over", self.report(NOW + 300))
         res = watch.summary(self.state, watch.read_events(self.state_path), NOW + 300, 7)
         self.assertEqual(res["stewards"][TID]["compactions"], 4)
-        self.assertIn("long_lived_steward", [h["hook"] for h in res["hooks"]])
+        self.assertNotIn("long_lived_steward", [h["hook"] for h in res["hooks"]])
 
-    def test_old_registration_is_rescanned_once_and_long_lived_steward_is_flagged(self):
+    def test_old_registration_is_rescanned_once_without_automatic_handover(self):
         self.workbook.write_text(GOOD)
         self.state["stewards"][TID]["model_observation"] = {"seq": 9}
         self.bb.logs = [{"seq": i, "type": "thread/compacted", "data": {}} for i in range(1, 10)]
         self.tick(NOW)
         self.tick(NOW + 60)
         self.assertEqual(self.bb.log_calls, [0, 9])
-        self.assertEqual(len(self.bb.tells), 1)
-        self.assertIn("compacted 9 times", self.bb.tells[0][1])
-        self.assertNotIn("just compacted", self.bb.tells[0][1])
+        self.assertEqual(self.bb.tells, [])
+        self.assertNotIn("suggest a new thread take over", self.report(NOW + 60))
 
     def test_user_messages_without_ledger_update_are_nudged_until_ledger_moves(self):
         ledger = self.with_ledger(age=6 * HOUR)
