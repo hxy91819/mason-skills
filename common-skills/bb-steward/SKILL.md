@@ -137,7 +137,7 @@ written with the earlier Chinese vocabulary stay valid and keep their language; 
   is followed up by no one and silently gets dropped.
 - **Key decisions**: record only when both hold: the next session would likely redo or reverse the work
   without knowing it, and it cannot be derived from code, git or existing docs. One line each: decision, date,
-  reason, scope of impact. When a new decision overrides or narrows an old one, update that line in place. When the
+  reason, scope of impact. When a new decision overrides or narrows an old one, rewrite the old line in place so one line holds the current rule; when a user decision supersedes plan docs or handoffs, mark them superseded in the same turn. When the
   project already has a decision registry (decision map, ADR), keep only the link; what remains here is usually just
   operating conventions between steward and user, e.g. which matters the user rules on personally, which review is
   always dispatched before merging. Apply this retention test to accepted decisions only. Keep only entries that still constrain unfinished work or daily operation:
