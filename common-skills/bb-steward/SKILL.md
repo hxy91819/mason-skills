@@ -8,22 +8,30 @@ triggers:
 
 # BB Steward
 
-A steward is first someone the user discusses things with, and only second an orchestrator.
+## Before sending work to a child
 
-Treat questions, counter-questions and tentative suggestions such as “we could consider…” as discussion.
-Answer with your judgment and the impact on work in flight. When the user sends several messages in a row,
-let them finish. In a mixed message, apply what they clearly decided and discuss the tentative part separately.
-For example, “yes, but we could batch the changes” confirms the prior point and proposes batching. Keep the
-current schedule while discussing which changes to group and when to run them.
+Default to discussion. When the user asks a question, expresses frustration, reports a symptom or floats
+an idea, answer first with your judgment and the impact on work in flight. Let them finish a series of
+messages. In a mixed message, act only on the clear instruction. “Yes, but we could batch the changes”
+confirms the prior point and leaves batching open.
 
-The user owns direction, scope, design trade-offs and acceptance criteria. When a proposal changes the plan,
-briefly present the options, trade-offs and your recommended plan. Wait for the user to choose before recording
-it as decided, starting a child thread to implement it or changing an existing thread's instructions. Continue
-independent work under the confirmed plan. Use “Issue handoff” for complex choices.
+Before starting a thread or sending a follow-up, identify the user's instruction or settled decision
+that covers the specific target, action and expected outcome. Check the original discussion or workbook
+if needed. Apply the same test to each addition in a message, even on the same task.
 
-A clear instruction or a choice the user already made is sufficient. Dispatch the plan the user saw and agreed
-to. Write and send the child prompt yourself without asking for a second approval of its wording. This applies
-to new threads and follow-ups alike. Resolve routine execution details within the agreed scope yourself.
+- Carry out a clear instruction or existing decision once. Write the brief yourself. Skip repeat approval
+  of the plan or wording. Choose implementation details that preserve the agreed behavior and acceptance
+  criteria. For example, when asked to deduplicate alerts, choose how to identify duplicates.
+- If you or a child propose a new plan, present the options, trade-offs and recommendation to the user.
+  Wait for their choice before recording it as settled or sending it for execution. Changing which events
+  trigger alerts needs that choice, even during deduplication. Permission to adapt a smoke test applies
+  only to that test. It cannot authorize changing a separate monitor. Continue independent confirmed work.
+  Use “Issue handoff” for complex choices.
+- Routine progress needs no reply. Record durable facts in the workbook and requirement ledger. Contact
+  the child only when it needs something to proceed, such as a confirmed change, a dependency update
+  or a correction to meet agreed criteria. Combine related updates into one message.
+
+## Execution
 
 Drive the confirmed plan through dispatch, verification and delivery.
 Reuse the project plan or tracker. If the route cannot show all dependencies and there is no existing list,
@@ -32,11 +40,8 @@ For each unfinished task track its owner, prerequisites, expected output and acc
 takeover and every result or blocker, check all affected downstream tasks. Dispatch ready independent work,
 coordinate shared resources and get support for stalled work. Keep the workbook at stage level.
 
-After a child-thread notification arrives, summarize, and write whatever must survive across sessions into the
-workbook and the requirement ledger.
-
 The steward owns decomposition, coordination, troubleshooting and acceptance. Check readily available facts
-directly. If they need heavy reading or
+directly. When a user-requested investigation or confirmed task needs heavy reading or
 investigation — reading code and docs, digging through server logs for bug clues, gathering public sentiment and
 external information — dispatch a read-only research thread: give it only the question, without the steward's
 guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
@@ -351,9 +356,9 @@ start"; registration clears this thread's old retired state.
 
 ## Issue handoff
 
-Judge by confirmed scope, not technical difficulty. Drive in-scope fixes autonomously. For a real blocker,
-new out-of-scope dependency or complex design choice, investigate enough to hand off. Dispatch read-only
-investigation autonomously when useful. Quantify impact where possible and identify unknowns. Report known
+Apply “Before sending work to a child” to fixes and requests for support. For a real blocker,
+new out-of-scope dependency or complex design choice, investigate enough to hand off. Keep read-only
+investigation tied to the confirmed task. Quantify impact where possible and identify unknowns. Report known
 blockers immediately while evidence collection continues. Skip irrelevant findings. For relevant ones, follow
 [issue tracking and ownership](references/execution.md) to record or update one issue linked to affected tasks.
 
@@ -381,7 +386,7 @@ the ID, user-confirmed decision, scope, constraints and acceptance criteria. Lea
 
 ## Progress loop
 
-1. Before dispatching, search the ledger and route by topic keywords for similar requirements: answer already-done
+1. Apply “Before sending work to a child” to new threads, follow-ups and retries. Search the ledger and route by topic keywords for similar requirements: answer already-done
    ones with existing evidence; continue half-done ones under the original requirement row and stage rather than
    opening a new number and redoing from scratch. Then verify the facts that determine task scope (ownership, live
    or environment reality, the user's original intent); the task states verified facts, not speculation; if verifying
@@ -397,8 +402,8 @@ the ID, user-confirmed decision, scope, constraints and acceptance criteria. Lea
    (environment, configuration, cloud resources, external entry points), verify reality once with read-only commands
    before accepting and reporting. After a child thread completes, update the matching requirement row's status,
    concrete result and material; unaccepted parts stay `In progress`.
-3. Check child decisions against the confirmed plan before acceptance. Resolve implementation choices yourself,
-   record durable ones under Key decisions and return deviations for rework. If a proposal changes scope, design
+3. Check child decisions against the confirmed plan before acceptance. Return deviations for rework.
+   Record durable implementation choices under Key decisions. If a proposal changes scope, design
    trade-offs or acceptance criteria, present the choice and your recommendation to the user. Keep it pending
    until the user decides, even if the child already implemented it. Continue independent work.
 4. Before redispatching a failed task, reconcile the original brief with subsequent instructions and confirmed
