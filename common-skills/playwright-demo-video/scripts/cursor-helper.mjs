@@ -164,12 +164,24 @@ export class DemoActor {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
   }
 
+  async spotlight(locator, durationMs = 2200) {
+    await locator.waitFor({ state: "visible", timeout: 15000 });
+    const { box } = await this.centerOf(locator);
+    await this.page.evaluate(({ box, durationMs }) => {
+      window.__demoHighlightRect(box, durationMs);
+    }, { box, durationMs });
+    await this.dwell(durationMs);
+  }
+
   async humanClick(locator, { moveMs = 400, pauseBeforeMs = 140, pauseAfterMs = 260, highlight = true } = {}) {
     await locator.waitFor({ state: "visible", timeout: 15000 });
     const { x, y, box } = await this.centerOf(locator);
     await this.moveTo(x, y, moveMs);
     if (highlight) {
-      await this.page.evaluate((r) => window.__demoHighlightRect?.(r, 420), box);
+      const durationMs = Math.max(420, pauseBeforeMs + 70);
+      await this.page.evaluate(({ box, durationMs }) => {
+        window.__demoHighlightRect?.(box, durationMs);
+      }, { box, durationMs });
     }
     await this.page.waitForTimeout(pauseBeforeMs);
     await this.page.mouse.down();
