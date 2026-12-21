@@ -59,7 +59,7 @@ remark in discussion: the task brief carries the user's exact words, attachment 
 symptom; root-cause localization is the fix thread's job. Code and doc changes, long-running work and work that
 handles secrets are also dispatched. A child thread's summary drops detail, and
 its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
-never relies on the summary alone. The writing thread dispatches its own code review. The steward only checks the attached review conclusion and does not dispatch on its behalf.
+never relies on the summary alone. Only arrange an independent code review when the user explicitly requests one. Verify acceptance against the agreed goal and evidence even when a review report is available.
 
 Before starting, load `$bb-model-routing`; dispatching, difficulty classification, task briefs and waiting
 rules all follow it.
@@ -443,7 +443,7 @@ overnight rounds of "write list — review — CI — approval — receipt":
   approaches, and they steer what it does next: one acceptance thread, woken every 10 minutes for 20 hours,
   stalled at 30 of 56 cases behind waits it could have cleared itself, while a fresh thread settled a sibling
   problem in one round. Once a thread has delivered its task, the next task normally goes to a new thread, on the
-  same line too; the fix–review loop of what it delivered and small follow-ups stay with it. Dispatch new requirements only within confirmed scope. "It already has all the context" means the knowledge lives only
+  same line too; fixes, small follow-ups and any user-requested review stay with it. Dispatch new requirements only within confirmed scope. "It already has all the context" means the knowledge lives only
   in that session. When replacing such a thread, or when a line closes, ask the thread for knowledge candidates:
   each states what later work would need and which existing repository document it corrects. Rule on each by the
   admission test of "Key decisions"; most end with the thread. The thread writes only the adopted ones into the

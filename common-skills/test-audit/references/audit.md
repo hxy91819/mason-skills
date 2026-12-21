@@ -68,7 +68,7 @@ contract. Audit existing matches:
 - Vacuity claims need a mutation: remove the guard, confirm the test stays
   green, restore the source byte for byte. Without a runnable suite, mark the
   claim as source-read only.
-- Inspect `git diff --numstat`; get a final review (`$autoreview` when available).
+- Inspect `git diff --numstat`.
 - Report causes, removed categories/seams, retained false positives,
   proof/cost, production versus test/support LOC, PR state, follow-ups.
 - Commit/push/land only with task authority. Refresh from the main branch and

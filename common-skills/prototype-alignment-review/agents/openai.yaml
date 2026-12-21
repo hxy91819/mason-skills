@@ -1,0 +1,6 @@
+interface:
+  display_name: "原型对齐审查"
+  short_description: "对照已确认原型，逐页核对正式实现的交互与功能设计"
+  default_prompt: "使用 $prototype-alignment-review 比对指定原型和实际页面，列出差异证据。"
+policy:
+  allow_implicit_invocation: false

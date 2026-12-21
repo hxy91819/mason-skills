@@ -1,6 +1,8 @@
 ---
 name: prototype-alignment-review
-description: 原型对齐审查：按固定维度逐页比对已确认原型与正式实现的互动与功能设计，产出带证据、可派发的差异清单。前端 PR 合并前对其触及的页面、原型复刻完成后的里程碑全量比对、用户反馈「原型不是这样」时使用。只审视觉样式用项目的视觉门禁；只审后端规则用领域审查。
+description: 用户手动调用 $prototype-alignment-review 时，逐页比对已确认原型与正式实现的交互和功能设计，输出带证据的差异清单。
+disable-model-invocation: true
+triggers: [user]
 ---
 
 # 原型对齐审查

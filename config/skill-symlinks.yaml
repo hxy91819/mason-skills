@@ -58,7 +58,7 @@ skills:
   source: mattpocock-skills
   note: 构建领域模型并维护 CONTEXT.md 与 ADR
 - name: frontend-performance
-  note: 网页交互性能测量、验收和前端变更审查
+  note: 网页交互性能测量与验收，代码审查仅手动触发
 - name: google-docs
   note: 读写 Google 表格/文档/Drive（rclone + gog）
 - name: grill-me
@@ -113,7 +113,7 @@ skills:
   source: mattpocock-skills
   note: 用一次性原型回答设计问题
 - name: prototype-alignment-review
-  note: 原型对齐审查：逐维度比对原型与正式页面的功能设计，产出可派发差异清单
+  note: 手动原型对齐审查，逐维度比对原型与正式页面的功能设计，产出可派发差异清单
 - name: reader-led-design
   note: 以读者任务设计页面与文件
 - name: readiness-fix

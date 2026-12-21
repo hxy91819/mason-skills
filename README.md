@@ -174,15 +174,15 @@ that directory from `PATH`, invoke a command with
 | [codebase-tidy](common-skills/codebase-tidy/) | Tidies a project after a burst of (often agent-driven) feature work: inventories drift against the architecture intent, locks regressions with boundary-level tests, refactors in small smoke-verified steps, and turns lessons into enforceable repository rules in a separate PR. Explicit invocation only. |
 | [distill](common-skills/distill/) | Reviews one session or a bounded periodic cross-session window for evidence-backed harness and project-knowledge improvements, explicitly auditing repository Skills and AGENTS.md instructions for design and usability problems. |
 | [doc-diff-html](common-skills/doc-diff-html/) | Renders document or text revision proposals as a Word-style single-file HTML sheet (full original text with inline/block red-green diff, fixed right comment sidebar, markup/final/original modes, and one-click Markdown copy). Explicit invocation only. |
-| [frontend-performance](common-skills/frontend-performance/) | Use `$frontend-performance` to diagnose slow web interactions and verify fixes on the deployed build. [autoreview](common-skills/autoreview/) includes its Reviewer section for changes affecting UI work. |
+| [frontend-performance](common-skills/frontend-performance/) | Use `$frontend-performance` to diagnose slow web interactions and verify fixes on the deployed build. Request a code review explicitly with `$frontend-performance 审查`. |
 | [human-review](common-skills/human-review/) | Use `$human-review <PR or MR URL>` for a design-first review against repository docs, domain ownership, compatibility, test evidence and rollout risk. Explicit invocation only. |
 | [large-task-planning](common-skills/large-task-planning/) | Compiles a large engineering goal into reader-friendly SPEC/STATUS views and a JSON execution plan; also supplies its contract and CLI to active orchestration flows. |
 | [large-task-orchestrator](common-skills/large-task-orchestrator/) | 用带 pid 锁的后台确定性 driver 经 BB（`bb-model-routing`）派发 Worker / Validator，并仅在异常时派 Judge 执行计划；按计划隔离状态，支持并行。仅显式调用。 |
 | [readiness-report](common-skills/readiness-report/) | Read-only Agent-Readiness audit with a local JSON report; also supplies evaluation contracts to an active `readiness-fix` flow. |
 | [readiness-fix](common-skills/readiness-fix/) | Fixes failing signals from the latest local readiness report; asks whether to generate a report first when none exists. Adapted from Factory Droid's built-in `/readiness-fix` with remote report access removed. Explicit invocation only. |
-| [open-source-contribution](common-skills/open-source-contribution/) | Open-source contribution hygiene: identity verification, privacy scanning, Git history cleanup, installer hardening, autoreview, and safe push/PR validation. |
+| [open-source-contribution](common-skills/open-source-contribution/) | Open-source contribution hygiene: identity verification, privacy scanning, Git history cleanup, installer hardening, and safe push/PR validation. |
 | [open-source-fork-maintenance](common-skills/open-source-fork-maintenance/) | Shared fork maintenance: independent feature/fix branches on the stable tag, `.fork/branches`, and a rerere-backed merge aggregate. Explicit invocation only; projects keep their own copy of the rules and script. |
-| [prototype-alignment-review](common-skills/prototype-alignment-review/) | 原型对齐审查：按十个固定维度（输入方式、候选来源、默认值、校验、条件显示、动作后导向、列表、空状态、可见范围、错误定位）逐页比对已确认原型与正式实现，按使用情境分级，产出带两边行号与并排截图的可派发差异清单；只产清单不改代码。 |
+| [prototype-alignment-review](common-skills/prototype-alignment-review/) | 手动调用 `$prototype-alignment-review`，按十个固定维度（输入方式、候选来源、默认值、校验、条件显示、动作后导向、列表、空状态、可见范围、错误定位）逐页比对已确认原型与正式实现，按使用情境分级，产出带两边行号与并排截图的可派发差异清单；只产清单不改代码。 |
 | [ppt-visual-review](common-skills/ppt-visual-review/) | Layout-focused slide review: arrows, whitespace, same-type consistency, global font/color, alignment and CJK typography checks. Dispatches a simple-difficulty reviewer thread via bb-model-routing, then loops review → fix → re-review until clean, then delivers a whole-deck before/after HTML report. Explicit invocation only; honors read-only requests. |
 | [reader-led-design](common-skills/reader-led-design/) | 以读者任务设计页面与文件，保留构图、视觉系统、自检与品牌技能参考；项目指定 token 与主题来源。 |
 | [review-html-report](common-skills/review-html-report/) | Renders existing review records as a self-contained HTML report as collapsible finding cards, each with one before/after comparison. Shared output for PPT and spec-leak reviews; does not start a review. |
@@ -267,7 +267,7 @@ Standardizes open-source contribution cleanup and release checks for coding
 agents: scan file content and Git metadata, verify commit author name and email
 against the approved GitHub account, remove local paths and private identities,
 harden installers, preserve streaming behavior in local proxies, run
-gitleaks/pre-commit/tests, use autoreview as a closeout gate, and verify
+gitleaks/pre-commit/tests, and verify
 history rewrites before pushing. Ships `scripts/check_identity.py` (Python
 stdlib only; needs `git`, `gh` optional) that verifies repository-local Git
 identity and every commit author/committer against the approved GitHub account.

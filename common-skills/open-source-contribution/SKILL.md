@@ -31,8 +31,7 @@ push.
 - When adding install/service scripts, assume they may run as root. Validate all
   user-controlled path/name inputs before interpolating them into filesystem
   paths or service manager commands.
-- Run review after non-trivial changes. Treat review findings as advisory, then
-  independently verify and fix only real, in-scope issues.
+- Verify the final diff against the intended change before delivery.
 
 ## Secure Release Routing
 
@@ -339,7 +338,7 @@ For HTTP proxy projects used by interactive agents:
 
 ## Review Workflow
 
-If the target repository defines a repo-local review skill or the user specifies a review workflow, run it after the repository's relevant checks and the privacy checks above. Do not invent an extra review loop when none is configured.
+Run an independent review only when the user explicitly requests it. Keep the repository's required checks and privacy checks. Verify any findings against the original request before acting within the authorized scope.
 
 ## Final Report
 
@@ -349,7 +348,7 @@ Include:
 - Privacy checks run and their result.
 - Repository-local Git identity changes made (user.name/user.email configured
   to the approved personal identity).
-- Tests, lint, gitleaks, and any configured review command/result.
+- Tests, lint, gitleaks, and any requested review command/result.
 - Git history rewrite details if performed.
 - Remote URL, branch, and final commit SHA if pushed.
 - Any residual risk, especially GitHub cache/history caveats after force-push.

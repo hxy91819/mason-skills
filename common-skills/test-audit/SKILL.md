@@ -54,5 +54,5 @@ Before adding a test, answer:
 
 - Before an audit edit, read the [candidate evidence and workflow](references/audit.md#candidate-evidence); inspect full owners, callers, and history; record the remaining proof before deletion.
 - Delete obsolete production seams together with their tests.
-- Run the owner and sibling tests plus the project's changed-file checks and dead-code tooling; then run `$autoreview` when available.
+- Run the owner and sibling tests plus the project's changed-file checks and dead-code tooling.
 - Report causes, retained contracts, proof and cost, production versus test LOC, and follow-ups. Commit, push, or land only with task authority.
