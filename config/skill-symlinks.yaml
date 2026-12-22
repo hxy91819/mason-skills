@@ -77,9 +77,6 @@ skills:
   note: 跨宿主收敛 prompts/skills 软链布局(含 agy)
 - name: human-review
   note: 手动评审 PR/MR 的顶层设计、领域职责、兼容性与发布风险
-- name: implement
-  source: mattpocock-skills
-  note: 按规格或工单实现，缝合处驱动 tdd
 - name: improve-codebase-architecture
   source: mattpocock-skills
   note: 扫描架构深化机会并产出 HTML 报告
@@ -151,12 +148,6 @@ skills:
   note: 腾讯云新账号开通与云 API 笼统拒绝时的已知坑和排查方法
 - name: test-audit
   note: 测试编写门禁与逐条证据审计（改编自 OpenClaw，MIT）
-- name: to-spec
-  source: mattpocock-skills
-  note: 把已讨论的内容合成 spec 并发布到 tracker
-- name: to-tickets
-  source: mattpocock-skills
-  note: 把计划拆成声明阻塞边的 tracer-bullet 工单
 - name: triage
   source: mattpocock-skills
   note: 按角色状态机分诊 issue 与外部 PR
