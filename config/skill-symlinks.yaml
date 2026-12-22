@@ -16,6 +16,12 @@ sources:
 - name: anthropics-skills
   note: prompt-audit 的上游文档依赖；只声明项目位置，不注册软链
 - name: mattpocock-skills
+  retired:
+  - code-review
+  - implement
+  - implement-spec
+  - to-spec
+  - to-tickets
 skills:
 - name: agent-rules-govern
   note: 手动治理 Agent 规则，将可验证的约束迁入代码，精简重复说明
@@ -77,6 +83,8 @@ skills:
   note: 跨宿主收敛 prompts/skills 软链布局(含 agy)
 - name: human-review
   note: 手动评审 PR/MR 的顶层设计、领域职责、兼容性与发布风险
+- name: implement
+  note: 手动按方案实施并核对验收标准
 - name: improve-codebase-architecture
   source: mattpocock-skills
   note: 扫描架构深化机会并产出 HTML 报告
@@ -120,8 +128,12 @@ skills:
 - name: research
   source: mattpocock-skills
   note: 高可信一手来源调研并沉淀 Markdown
+- name: review-code
+  note: 手动对照方案审查代码，核对实现完整性和全局一致性
 - name: review-html-report
   note: 审查结果的共享 HTML 输出：文字对照、真实修复滑块和反馈复制
+- name: review-plan
+  note: 手动从执行者和设计者视角审查方案
 - name: safe-refactor
   note: 手动启动的保持行为重构：影响面、旧版基线与独立验收
 - name: setup-matt-pocock-skills
@@ -148,6 +160,8 @@ skills:
   note: 腾讯云新账号开通与云 API 笼统拒绝时的已知坑和排查方法
 - name: test-audit
   note: 测试编写门禁与逐条证据审计（改编自 OpenClaw，MIT）
+- name: to-plan
+  note: 手动将讨论整理为可独立执行和验收的方案
 - name: triage
   source: mattpocock-skills
   note: 按角色状态机分诊 issue 与外部 PR

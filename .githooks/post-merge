@@ -1,6 +1,6 @@
 #!/bin/sh
-# After git pull/merge, link newly registered manifest skills into user scope.
-# Extra links are only reported (stdin is closed, so deletion prompts skip).
+# After git pull/merge, sync registered skills and retire links from named sources.
+# Other extra links are only reported (stdin is closed, so deletion prompts skip).
 # Never fails the merge. Enable once per clone: git config core.hooksPath .githooks
 root=$(git rev-parse --show-toplevel) || exit 0
 script="$root/common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py"

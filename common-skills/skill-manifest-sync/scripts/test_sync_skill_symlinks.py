@@ -43,3 +43,84 @@ class DispatchInstallTests(unittest.TestCase):
         self.link.write_text("existing command")
         self.assertEqual(self.sync("apply").returncode, 1)
         self.assertEqual(self.link.read_text(), "existing command")
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX symlinks")
+class SkillInstallTests(unittest.TestCase):
+    def test_register_and_sync_both_local_skill_directories(self):
+        script = Path(__file__).resolve().with_name("sync_skill_symlinks.py")
+        repo = script.parents[3]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "skills"
+            cmd = [sys.executable, str(script), "--skills-dir", str(root),
+                   "--manifest", str(Path(temp) / "manifest.yaml")]
+            skills = {"to-plan": "dev-skills", "bb-model-routing": "common-skills"}
+            for name in skills:
+                subprocess.run(cmd + ["--mode", "register", "--skill", name], check=True,
+                               capture_output=True)
+            for mode in ("apply", "apply", "check"):
+                subprocess.run(cmd + ["--mode", mode], check=True, capture_output=True)
+            for name, folder in skills.items():
+                self.assertTrue((root / name).is_symlink())
+                self.assertTrue((root / name / "SKILL.md").samefile(repo / folder / name / "SKILL.md"))
+
+    def test_pull_migrates_matt_workflow_and_preserves_other_links(self):
+        import yaml
+
+        repo = Path(__file__).resolve().parents[3]
+        script = Path(__file__).with_name("sync_skill_symlinks.py").resolve()
+        manifest = yaml.safe_load((repo / "config/skill-symlinks.yaml").read_text())
+        old = {"to-spec", "to-tickets", "implement", "implement-spec", "code-review"}
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp).resolve()
+            root = home / ".agents/skills"
+            root.mkdir(parents=True)
+            matt = home / "matt"
+            env = {**os.environ, "HOME": str(home), "AGENTS_HOME": str(root.parent),
+                   "SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR": str(matt)}
+            for name in old | {s["name"] for s in manifest["skills"] if s.get("source") == "mattpocock-skills"}:
+                target = matt / "skills/engineering" / name
+                target.mkdir(parents=True)
+                (target / "SKILL.md").touch()
+                if name in old or name == "grill-me":
+                    (root / name).symlink_to(target)
+            # A relative link into a retired bucket may outlive the upstream directory.
+            (root / "implement-spec").unlink()
+            (root / "implement-spec").symlink_to("../../matt/skills/in-progress/implement-spec")
+            # These were explicitly retained on some older machines.
+            (root.parent / "skill-sync-whitelist.yaml").write_text(
+                "whitelist:\n- name: implement-spec\n- name: code-review\n")
+            check = [sys.executable, str(script), "--mode", "check"]
+            preview = subprocess.run(check, env=env, capture_output=True, text=True)
+            self.assertEqual(preview.returncode, 1)
+            self.assertIn("[fix] implement:", preview.stdout)
+            for n in old - {"implement"}:
+                self.assertIn(f"[retire] {n}:", preview.stdout)
+            self.assertTrue(all((root / n).is_symlink() for n in old))
+            for hook, args in [("post-merge", ["0"]), ("post-rewrite", ["rebase"])]:
+                subprocess.run([str(repo / ".githooks" / hook), *args], cwd=repo,
+                               env=env, check=True, capture_output=True)
+                subprocess.run(check, env=env, check=True, capture_output=True)
+                for n in ("to-plan", "review-plan", "implement", "review-code"):
+                    self.assertTrue((root / n).samefile(repo / "dev-skills" / n))
+                for n in old - {"implement"}:
+                    self.assertFalse(os.path.lexists(root / n))
+                for n in ("grill-me", "grill-with-docs", "grilling", "domain-modeling"):
+                    self.assertTrue((root / n).samefile(matt / "skills/engineering" / n))
+            for name in old:
+                self.assertTrue((matt / "skills/engineering" / name / "SKILL.md").is_file())
+            (root / "to-spec").mkdir()
+            (home / "relay").symlink_to(matt / "skills/engineering/to-tickets")
+            (root / "to-tickets").symlink_to("../../relay")
+            (root / "custom").symlink_to(matt / "skills/engineering/custom")
+            (root / "code-review").symlink_to(home / "other-repo")
+            (root / "implement").unlink()
+            (root / "implement").symlink_to(home / "another-implement")
+            result = subprocess.run([sys.executable, str(script), "--mode", "apply"],
+                                    input="", text=True, env=env, capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue((root / "to-spec").is_dir())
+            self.assertEqual(os.readlink(root / "to-tickets"), "../../relay")
+            self.assertTrue((root / "custom").is_symlink())
+            self.assertEqual(os.readlink(root / "code-review"), str(home / "other-repo"))
+            self.assertEqual(os.readlink(root / "implement"), str(home / "another-implement"))

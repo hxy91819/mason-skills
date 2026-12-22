@@ -59,21 +59,36 @@ user 级 prompt 正文不在此清单范围内：由 [`config/user-agents.md`](.
 
 ## 三、同步与校验方式
 
-### 1. 检查当前环境是否与推荐清单一致
+### 在另一台机器上启用
+
+需要 Git、Python 3 和 PyYAML。已有仓库可直接复用。新机器从同一父目录克隆两个仓库，再进入 `mason-skills`。
+
 ```bash
+git clone https://github.com/hxy91819/mason-skills.git
+git clone https://github.com/mattpocock/skills.git mattpocock-skills
+cd mason-skills
+```
+
+如果 Matt 仓库放在其他位置，把 `SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR` 设为该仓库根目录，确保运行 Git 的环境也能读到它。脚本不会自动克隆外部仓库。
+
+在每份 `mason-skills` checkout 中执行一次以下命令。已有旧配置的机器先拉取最新版本。
+
+```bash
+git config core.hooksPath .githooks
+python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode apply
 python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode check
 ```
-- 若完全收敛，退出码为 `0` 并报告实际匹配的 `summary: ok=...` 计数。
-- 若存在漂移或多余/缺失软链，会明确列出漂移项并返回非零退出码。
 
-### 2. 执行收敛同步
-```bash
-python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode apply --yes
-```
-该命令会自动创建缺失的推荐软链，并删除未列入本机白名单的多余软链。先跑 `--mode check` 核对待删项；要保留某条本机软链，用不带 `--yes` 的交互式 apply 选 `k` 写入白名单。
+之后 `git pull` 通过合并或变基更新仓库时，钩子会自动同步到 `~/.agents/skills`。宿主共用这个目录时会读到相同的技能，其他宿主的接入方式见 [harness-config-sync](../common-skills/harness-config-sync/SKILL.md)。单独更新 Matt 仓库或更换路径后，可再次执行 `apply` 和 `check`。检查返回 0 表示已同步。
 
-### 3. 清单变更维护规范
-若后续确实需要新增或移除推荐全局的技能，必须严格遵循仓库 `AGENTS.md`：
-- 新增推荐全局技能：`python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode register --skill <name> --note "..."`
-- 移除推荐全局技能：`python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode remove --skill <name>`
-- 同步更新本文档：仅在准入标准或代表技能说明变化时；清单本身以 `config/skill-symlinks.yaml` 为准，不在本文复述。
+### 开发工作流
+
+- 手动调用 `dev-skills/` 下的 `to-plan`、`review-plan`、`implement` 和 `review-code`。软链直接指向各技能目录，正文随仓库更新。
+- 保留 Matt 的 `grill-me`、`grill-with-docs`、`grilling` 和 `domain-modeling`。
+- 已安装的 Matt 版 `implement` 切换到本仓库版本。Matt 的 `to-spec`、`to-tickets`、`implement-spec` 和 `code-review` 从全局移除。只处理直接指向已配置 Matt 仓库下 `skills/<分类>/<同名技能>` 的链接，保留源码、真实目录和其他来源的同名链接。
+
+### 维护清单
+
+- 在 `common-skills/` 或 `dev-skills/` 中新增全局技能时，运行 `python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode register --skill <name> --note "..."`。
+- `--mode remove --skill <name>` 只取消推荐。要让其他机器同步卸下某个外部来源的旧入口，把名称写入清单对应的 `sources[].retired`。如果有同名替代，在 `skills` 中登记新来源。明确退役的入口即使曾在本机白名单中也会迁移。
+- 普通多余链接在拉取时只提示。手动 `apply` 时可选 `k` 保留并加入本机白名单，选 `n` 仅跳过本次。遇到 `conflict` 时核对同名占用，遇到 `stale` 时核对来源仓库及技能路径。

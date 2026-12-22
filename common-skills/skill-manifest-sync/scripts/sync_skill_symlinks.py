@@ -4,7 +4,7 @@ r"""按仓库清单同步本机 user-scope skill 软链。
 脚本定义：
     读取仓库 `config/skill-symlinks.yaml`（推荐 user-scope 软链清单），把当前电脑的
     user-scope skills 目录（默认 `~/.agents/skills`）收敛到清单描述的状态：
-    创建缺失的软链、修复指向错误的软链、把「指向已声明来源项目但不在清单里」的软链
+    创建缺失的软链、修复指向错误的软链、移除明确退役的来源软链，把其他未登记的来源软链
     作为删除候选提示用户，并维护一份不提交 Git 的本机白名单。
     适用场景：一台新电脑 clone 本仓库后，一条命令完成 skill 软链同步；或日常校验漂移。
 
@@ -36,12 +36,12 @@ r"""按仓库清单同步本机 user-scope skill 软链。
     python3 scripts/sync_skill_symlinks.py --mode register --source mattpocock-skills --skill handoff
 
 关键设计决策：
-    - 清单 sources 只声明外部项目名，绝不写机器绝对路径；外部项目根按序解析：
+    - 清单 sources 声明外部项目名与退役入口，绝不写机器绝对路径；外部项目根按序解析：
       $SKILL_SOURCE_<NAME>_DIR > $SKILL_SOURCES_DIR/<项目名> > 本仓库同级目录 <项目名>。
       解析不到时相关条目按 stale 保守失败，不自动 clone。
     - 外部项目里的 skill 约定位于 skills/<bucket>/<name> 且含 SKILL.md；同名多 bucket
-      视为歧义，保守失败。本仓库条目仍位于 common-skills/<name>。
-    - 只管理「指向已声明来源项目 checkout」的软链；指向其他仓库的同名链接视为外部占用
+      视为歧义，保守失败。本仓库条目位于 common-skills/<name> 或 dev-skills/<name>。
+    - 只管理「指向已声明来源项目 checkout」的软链；未明确退役的跨仓同名链接视为外部占用
       （conflict），绝不覆盖或删除，避免破坏用户其他工作区的配置。
     - 真实目录（非软链）一律不动，只报告 conflict；脚本永不递归删除。
     - 白名单记录在用户主目录（~/.agents/）而非仓库内，因为它属于本机环境偏好，
@@ -114,7 +114,7 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
     """读取并校验清单；schema 错误按用法错误（退出码 2）保守失败。
 
     返回 (sources, skills)。sources 声明外部项目名；skills 条目可用 `source`
-    指向某个已声明项目（缺省为本仓库 common-skills/<name>）。
+    指向某个已声明项目（缺省在本仓库 common-skills/ 和 dev-skills/ 下查找）。
     """
     if not path.is_file():
         raise SystemExit(f"manifest not found: {path}")
@@ -134,6 +134,11 @@ def load_manifest(path: Path) -> tuple[list[dict], list[dict]]:
             raise SystemExit(f"invalid manifest ({path}): every source needs a kebab-case string 'name'")
         if name in source_names:
             raise SystemExit(f"invalid manifest ({path}): duplicate source {name!r}")
+        retired = src.get("retired", [])
+        if not isinstance(retired, list) or any(
+            not isinstance(skill, str) or not NAME_PATTERN.fullmatch(skill) for skill in retired
+        ):
+            raise SystemExit(f"invalid manifest ({path}): {name}.retired must be a list of skill names")
         source_names.add(name)
     entries = data.get("skills", [])
     if not isinstance(entries, list):
@@ -196,25 +201,20 @@ def resolve_source_roots(sources: list[dict]) -> dict[str, Path | None]:
     return roots
 
 
-def find_external_skill_dirs(project_root: Path, name: str) -> list[Path]:
-    """外部项目里 name 的候选目录：skills/<bucket>/<name> 且含 SKILL.md。
-
-    name 已过 kebab-case 校验（无 glob 元字符）；命中多个视为歧义，由调用方保守失败。
-    """
-    return [
-        d
-        for d in sorted(project_root.glob(f"skills/*/{name}"))
-        if d.is_dir() and (d / "SKILL.md").is_file()
-    ]
+def find_skill_dirs(project_root: Path, name: str) -> list[Path]:
+    """登记、预览和同步都按名字查找唯一的技能入口。"""
+    if project_root == REPO_ROOT:
+        candidates = [project_root / folder / name for folder in ("common-skills", "dev-skills")]
+    else:
+        candidates = sorted(project_root.glob(f"skills/*/{name}"))
+    return [d for d in candidates if (d / "SKILL.md").is_file()]
 
 
 def entry_source_dir(entry: dict, roots: dict[str, Path | None]) -> Path:
     """解析条目的 skill 源目录；仅供 plan 已判定可解析（create/fix）的条目使用。"""
     source_name = entry.get("source") or ""
     project_root = roots[source_name]
-    if source_name:
-        return find_external_skill_dirs(project_root, entry["name"])[0]
-    return COMMON_SKILLS / entry["name"]
+    return find_skill_dirs(project_root, entry["name"])[0]
 
 
 def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
@@ -223,6 +223,16 @@ def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
     roots = resolve_source_roots(sources)
     names = {entry["name"] for entry in entries}
     managed_roots = [r for r in roots.values() if r is not None]
+    retired = {
+        (name, roots[src["name"]] / "skills")
+        for src in sources if roots[src["name"]] is not None
+        for name in src.get("retired", [])
+    }
+
+    def is_retired(name: str, target: Path) -> bool:
+        # 只匹配直接指向 <来源>/skills/<bucket>/<同名> 的入口，旧目录已删除也能识别。
+        return target.name == name and (name, target.parent.parent) in retired
+
     findings: list[tuple[str, str, str]] = []
 
     for entry in entries:
@@ -243,21 +253,15 @@ def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
                 )
             )
             continue
-        if source_name:
-            matches = find_external_skill_dirs(project_root, name)
-            if not matches:
-                findings.append(("stale", name, f"no skills/*/{name} with SKILL.md under {project_root}{suffix}"))
-                continue
-            if len(matches) > 1:
-                found = ", ".join(str(m) for m in matches)
-                findings.append(("stale", name, f"ambiguous skill dirs under {project_root}: {found}{suffix}"))
-                continue
-            source = matches[0]
-        else:
-            source = COMMON_SKILLS / name
-            if not source.is_dir():
-                findings.append(("stale", name, f"manifest lists {source} but it does not exist{suffix}"))
-                continue
+        matches = find_skill_dirs(project_root, name)
+        if not matches:
+            findings.append(("stale", name, f"no skill {name} with SKILL.md under {project_root}{suffix}"))
+            continue
+        if len(matches) > 1:
+            found = ", ".join(str(m) for m in matches)
+            findings.append(("stale", name, f"ambiguous skill dirs under {project_root}: {found}{suffix}"))
+            continue
+        source = matches[0]
         stored = link_target(link)
         if stored is None:
             if not link.exists():
@@ -277,7 +281,7 @@ def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
         if through is not None and _same_file(through, source):
             # 链接经中间路径最终落到事实源（软链中转）时同样视为已收敛。
             findings.append(("ok", name, "already linked"))
-        elif _is_inside(stored, project_root):
+        elif _is_inside(stored, project_root) or is_retired(name, stored):
             findings.append(("fix", name, f"link points to {stored}, expected {source}"))
         else:
             findings.append(
@@ -288,6 +292,9 @@ def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
         for child in sorted(root.iterdir()):
             first_hop = link_target(child)
             if first_hop is None or child.name in names:
+                continue
+            if is_retired(child.name, first_hop):
+                findings.append(("retire", child.name, str(first_hop)))
                 continue
             # 只管「直接指向已声明来源项目」的链接：经其他工作区软链中转再落入的，
             # 第一跳在来源项目外，属于那套体系的管辖区，这里不碰也不提示。
@@ -341,14 +348,8 @@ def link_target(link: Path) -> Path | None:
         raw = os.readlink(link)
     except (OSError, ValueError):
         return None
-    target = Path(raw)
-    if not target.is_absolute():
-        target = link.parent / target
-        try:
-            target = target.resolve()
-        except OSError:
-            pass
-    text = str(target)
+    # 只规范化相对路径，不跟随其他工作区的中转链接。
+    text = os.path.abspath(link.parent / raw)
     if text.startswith("\\\\?\\"):
         text = text[4:]
     return Path(text)
@@ -461,6 +462,13 @@ def run_apply(args: argparse.Namespace) -> int:
             source = entry_source_dir(entry_by_name[name], roots)
             relink(link, source)
             print(f"[fixed] {name}: now {link} -> {source}")
+        elif kind == "retire":
+            if link_target(link) != Path(detail):
+                print(f"[conflict] {name}: target changed during sync")
+                unresolved += 1
+                continue
+            link.unlink()
+            print(f"[retired] {name}: {detail}")
         elif kind == "extra":
             if name in whitelisted:
                 print(f"[whitelisted] {name}: {detail}")
@@ -536,25 +544,27 @@ def run_register(args: argparse.Namespace) -> int:
             sources.append({"name": source_name})
             print(f"[declared] source project {source_name} in {manifest}")
     roots = resolve_source_roots(sources)
-    if source_name:
-        project_root = roots[source_name]
-        if project_root is None:
-            print(f"[warning] source project {source_name!r} not found on this machine; registered without local verification")
-        else:
-            matches = find_external_skill_dirs(project_root, name)
-            if len(matches) != 1:
-                raise SystemExit(
-                    f"expected exactly one skills/*/{name} with SKILL.md under {project_root}, "
-                    f"found {len(matches)}; nothing to register"
-                )
-    elif not (COMMON_SKILLS / name).is_dir():
-        raise SystemExit(f"skill directory not found: {COMMON_SKILLS / name}; nothing to register")
+    project_root = roots[source_name]
+    if project_root is None:
+        print(f"[warning] source project {source_name!r} not found on this machine; registered without local verification")
+    else:
+        matches = find_skill_dirs(project_root, name)
+        if len(matches) != 1:
+            raise SystemExit(
+                f"expected exactly one skill {name} with SKILL.md under {project_root}, "
+                f"found {len(matches)}; nothing to register"
+            )
+    for src in sources:
+        if src["name"] == source_name and name in src.get("retired", []):
+            src["retired"].remove(name)
     note = (args.note or "").strip()
     for entry in entries:
         if entry["name"] == name:
             entry["note"] = note or entry.get("note") or ""
             if source_name:
                 entry["source"] = source_name
+            else:
+                entry.pop("source", None)
             dump_manifest(manifest, sources, entries)
             print(f"[updated] manifest entry for {name}" + (f" ({note})" if note else ""))
             return 0
@@ -585,7 +595,7 @@ def run_remove(args: argparse.Namespace) -> int:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     epilog = """输出结果定义:
-  stdout 逐条报告 [ok|created|fixed|deleted|whitelisted|skipped|conflict|stale] 与 summary 计数
+  stdout 逐条报告 [ok|created|fixed|retired|deleted|whitelisted|skipped|conflict|stale] 与 summary 计数
   退出码: 0=已收敛; 1=存在漂移或未解决 conflict/stale; 2=用法或环境错误
 
 调用范例:

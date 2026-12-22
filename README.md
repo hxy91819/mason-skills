@@ -139,17 +139,25 @@ For the `article-workflow` group, copy the entire directory:
 
 Skills are plain markdown. You can adapt the instructions for other AI coding tools that support custom system prompts or skill files.
 
-Agents that discover user-scoped skills from `~/.agents/skills` can link individual skills.
+### Reuse the global setup on another machine
 
-> **Note**: The manifest defines the recommended user-scope skills. See [docs/recommended-global-skills.md](docs/recommended-global-skills.md) and [`config/skill-symlinks.yaml`](config/skill-symlinks.yaml) for the full list, rationale, and one-command sync instructions.
+Install Python 3 and PyYAML. Keep [Matt's skills](https://github.com/mattpocock/skills)
+in a sibling directory named `mattpocock-skills`, or export
+`SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR` in the environment that runs Git.
+Run this once from each `mason-skills` clone.
 
 ```bash
-# Sync recommended user-scope skills automatically:
-python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode apply --yes
-
-# Keep links in sync on every later git pull (once per clone):
 git config core.hooksPath .githooks
+python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode apply
+python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode check
 ```
+
+When a pull updates the checkout by merge or rebase, Git applies the
+[manifest](config/skill-symlinks.yaml) to `~/.agents/skills`. The four manual
+[development skills](dev-skills/) include the replacement for Matt's `implement`.
+The hooks remove only explicitly retired links from their named source. They
+report other extra links and leave them in place.
+See the [setup and migration guide](docs/recommended-global-skills.md) for details.
 
 On POSIX, the default manifest sync also links this repository's commands into
 `~/.local/bin`: `bb-dispatch` and `bb-quota-cooldown`. Use
