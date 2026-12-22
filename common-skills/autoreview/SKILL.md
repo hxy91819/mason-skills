@@ -17,7 +17,7 @@ triggers: [user]
 
 确定准确的审查目标：未提交改动、分支相对指定 base 的差异，或指定 commit；同时整理原始需求、验收条件，以及针对该精确 SHA 已跑过的测试日志路径与退出码（供 reviewer 默认复用，避免重复跑长耗时全量套件）。读取[审查提示词](references/review-prompt.md)，把其中完整的审查标准、输出格式与本次具体范围一起写入 `--task`。
 
-用稳定的交付标识（仓库#MR号或分支名）串联首审、修复后的增量复审和失败重派。档位和轮次由 `bb-dispatch` 按 `--review-of` 执行，达到上限后由调用方自行核实收尾。
+用稳定的交付标识（仓库#MR号或分支名）串联首审、修复后的增量复审和失败重派。`bb-dispatch` 按 `--review-of` 为各路审查编号，不限制轮次。
 
 ```bash
 bb-dispatch --purpose review --review-of '<交付标识>' --task '<仓库、Git 审查范围、原始需求、验收条件，以及 references/review-prompt.md 的完整审查标准和输出格式>'

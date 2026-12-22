@@ -141,7 +141,7 @@ environments:
                                       "--purpose", "review", "--review-of", key, "--task", "review", *extra])
         return m.dispatch(args, self.fake)
 
-    def test_review_validation_and_budget(self):
+    def test_review_validation_and_numbering(self):
         for key in (None, "  "):
             args = self.args("--purpose", "review")
             args.review_of = key
@@ -156,29 +156,28 @@ environments:
         self.assertNotIn("$autoreview", work_preview["argv"][work_preview["argv"].index("--prompt") + 1])
         self.assertEqual(self.review()["selection"]["difficulty"], "simple")
         self.assertEqual(self.review()["selection"]["review_round"], 2)
-        with self.assertRaisesRegex(m.DispatchError, "已满 2 轮"):
-            self.review(" repo#1 ")
-        self.assertEqual(self.spawn_counter, 2)
+        self.assertEqual(self.review(" repo#1 ")["selection"]["review_round"], 3)
+        self.assertEqual(self.review("repo#1", "--dry-run")["selection"]["review_round"], 4)
+        self.assertEqual(self.review()["selection"]["review_round"], 4)
+        self.assertEqual(self.spawn_counter, 4)
         self.assertEqual(self.review("repo#2")["selection"]["review_round"], 1)
 
-    def test_concurrent_reviews_share_the_last_round(self):
+    def test_concurrent_reviews_get_distinct_rounds(self):
         from concurrent.futures import ThreadPoolExecutor
 
-        self.review()
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = [pool.submit(self.review) for _ in range(2)]
-        self.assertEqual(sum(r.exception() is None for r in results), 1)
-        self.assertIn("已满 2 轮", str(next(r.exception() for r in results if r.exception())))
-        self.assertEqual(self.spawn_counter, 2)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = [pool.submit(self.review) for _ in range(3)]
+        self.assertCountEqual([r.result()["selection"]["review_round"] for r in results], [1, 2, 3])
+        self.assertEqual(self.spawn_counter, 3)
+        self.assertEqual(self.review()["selection"]["review_round"], 4)
 
-    def test_review_budget_survives_rollup(self):
+    def test_review_numbering_continues_after_rollup(self):
         self.review()
         self.review()
         ledger = m.load_ledger(self.ledger)
         m.append_ledger_entry(ledger, {"id": "other", "ts": 10**10}, max_live=1, now=10**10)
         m.save_ledger(self.ledger, ledger)
-        with self.assertRaisesRegex(m.DispatchError, "已满"):
-            self.review()
+        self.assertEqual(self.review()["selection"]["review_round"], 3)
 
     def test_failed_redispatch_cannot_erase_a_completed_round(self):
         tid = self.review()["thread_id"]
@@ -186,16 +185,14 @@ environments:
         retry = m.dispatch(self.redispatch_args(tid), self.fake)["thread_id"]
         m.record_outcome_command(self.args("--record-outcome", retry, "--outcome", "failed"))
         self.assertEqual(self.review()["selection"]["review_round"], 2)
-        with self.assertRaisesRegex(m.DispatchError, "已满"):
-            self.review()
+        self.assertEqual(self.review()["selection"]["review_round"], 3)
 
     def test_failed_review_replacement_only_reuses_once(self):
         tid = self.review()["thread_id"]
         m.record_outcome_command(self.args("--record-outcome", tid, "--outcome", "failed"))
         self.assertEqual(self.review()["selection"]["review_round"], 1)
         self.assertEqual(self.review()["selection"]["review_round"], 2)
-        with self.assertRaisesRegex(m.DispatchError, "已满"):
-            self.review()
+        self.assertEqual(self.review()["selection"]["review_round"], 3)
 
     def test_review_skips_project_floor_and_records_purpose(self):
         self.project_floor('medium')

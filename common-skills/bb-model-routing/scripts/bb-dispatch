@@ -1830,10 +1830,10 @@ def review_round(args, ledger):
     used.update(entry["review_round"] for entry in ledger["entries"]
                 if isinstance(entry, dict) and entry.get("review_of") == args.review_of
                 and entry.get("outcome") not in FAILED_OUTCOMES)
-    for number in (1, 2):
-        if number not in used:
-            return number
-    raise DispatchError(f"{args.review_of} 已满 2 轮（首审加一次增量复审），由调用方自行核实收尾")
+    number = 1
+    while number in used:
+        number += 1
+    return number
 
 
 def dispatch(args, call=bb, now=None):
@@ -2254,7 +2254,7 @@ def parser():
     p.add_argument("--purpose", choices=PURPOSES, default="work",
                    help="dispatch purpose, default work; review always uses simple and requires --review-of; "
                         "advise routes by defaults.advisor instead of a difficulty, for consulting and proposing plans")
-    p.add_argument("--review-of", metavar="DELIVERY", help="stable review identifier (repository#MR or branch) shared across initial and incremental review")
+    p.add_argument("--review-of", metavar="DELIVERY", help="stable review identifier (repository#MR or branch) shared across parallel reviews and follow-ups")
     p.add_argument("--advisor", metavar="ALIAS", help="with --purpose advise: use this advisor from defaults.advisor instead of the configured selection; never falls back to another advisor")
     p.add_argument("--task", help="task goal, scope and acceptance requirements")
     p.add_argument("--escalate-from", metavar="THREAD_ID", help="ID of an earlier thread where the same task failed or needed rework; recorded in the ledger")
