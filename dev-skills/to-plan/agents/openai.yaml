@@ -1,0 +1,6 @@
+interface:
+  display_name: "编写方案"
+  short_description: "将原始目标和已确定的取舍整理成可独立执行、可验收的方案"
+  default_prompt: "请使用 $to-plan 把当前讨论整理成一份可交给其他会话执行的方案。"
+policy:
+  allow_implicit_invocation: false

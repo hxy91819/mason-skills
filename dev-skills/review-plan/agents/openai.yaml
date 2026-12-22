@@ -1,0 +1,6 @@
+interface:
+  display_name: "方案审查"
+  short_description: "从执行者和设计者两个视角审查方案的清晰度、合理性与可维护性"
+  default_prompt: "请使用 $review-plan 结合用户的原始需求，从执行者和设计者两个视角审查方案。"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "实施方案"
+  short_description: "按当前仓库规则落实方案并验证验收标准，汇报执行中的取舍"
+  default_prompt: "请使用 $implement 按当前仓库规则实施已确定的方案并验证验收标准。"
+policy:
+  allow_implicit_invocation: false

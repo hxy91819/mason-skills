@@ -1,0 +1,6 @@
+interface:
+  display_name: "代码审查"
+  short_description: "对照方案审查实现完整性和全局一致性，重构或迁移时比对前后差异"
+  default_prompt: "请使用 $review-code 对照方案审查指定基线与实现结果之间的差异，汇总各路意见。"
+policy:
+  allow_implicit_invocation: false

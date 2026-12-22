@@ -8,7 +8,7 @@ Skills are reusable instruction sets that teach AI agents how to perform special
 
 可移植的 BB 配额与 ACP 入口插件见 [tools/bb-account-limits](tools/bb-account-limits/README.md)，包含目标环境配置、安装与回退说明。
 
-Skills live under `common-skills/`. Each skill is a directory with a required `SKILL.md` file. Retired skills stay under `archive/` and are not globally linked.
+General skills live under `common-skills/`. The manual development workflow in [dev-skills/](dev-skills/) includes [to-plan](dev-skills/to-plan/SKILL.md), [review-plan](dev-skills/review-plan/SKILL.md), [implement](dev-skills/implement/SKILL.md) and [review-code](dev-skills/review-code/SKILL.md). Each skill is a directory with a required `SKILL.md` file. Retired skills stay under `archive/` and are not globally linked.
 
 ```
 common-skills/
