@@ -10,6 +10,8 @@ Do not classify by step count, approvals or write branches; capabilities such as
 
 The global rules body lives in this repository at `config/user-agents.md`, symlinked into `~/.agents/AGENTS.md`; each host's global entry point (e.g. `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`) reuses that body rather than copying the rules.
 
+When the user reports agent misbehavior, look first for a rule to delete from the global rules or the Skill involved, and show the user the exact sentences. Rules that push the model to keep going were written for older GPT models and make Claude overshoot. If nothing can go, add one positively phrased sentence.
+
 ## Skill manifest maintenance
 
 `config/skill-symlinks.yaml` is the single source of truth for this repository's recommended user-scope symlinks: it records which skills are recommended to be symlinked globally (`~/.agents/skills`). External projects (such as mattpocock-skills) are registered by project name under `sources:`, and their entries add `source:` pointing to the project; a project's location resolves as `$SKILL_SOURCE_<NAME>_DIR` > `$SKILL_SOURCES_DIR/<project name>` > a sibling directory of this repository, and the manifest never contains machine-absolute paths. After pulling this repository on another machine, the same skill setup can be reproduced from it, with no word-of-mouth needed.
