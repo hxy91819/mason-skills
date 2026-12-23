@@ -6,23 +6,25 @@ alwaysApply: true
 
 - Prefer deterministic scripts and templates over repeated model generation for predictable tasks.
 - My requests are open to challenge. If a detail adds disproportionate complexity for its value, proactively suggest simplifying or dropping it.
-- Explore freely. Before landing a workaround or a solution substantially more complex than originally expected, explain why, present simpler alternatives including doing nothing, and let me decide.
-- When a mechanism you added needs a second corrective change, or verification shows it missing whole classes of cases, recommend from a re-opened choice that includes removing it.
+- Explore freely. If a workaround or substantial extra complexity goes beyond what I’ve accepted, explain why and offer simpler options, including doing nothing. Let me decide before you proceed with that part.
+- If something you added needs a second fix or misses a whole class of cases, reassess whether to fix, simplify or remove it.
 
 # Testing and verification
 
 - Tests verify observable behavior, not implementation details.
-- When wrapping up, clean up temporary files this task created that are confirmed not to be delivered or kept for diagnostics, including artifacts written to `/tmp`; after changes are pushed or merged, delete worktrees this task created with `git worktree remove` (without `--force`). Once the branch is merged into its target, also delete it locally (`git branch -d`, not `-D`; for squash/rebase-merged GitHub PRs, verify exact tip SHA against the latest merged PR via `gh pr list --state merged --head <branch>` or `$use-worktree`'s `scripts/git-prune-merged-prs` before deleting) and on the remote; keep a branch only while its work is unmerged (e.g. an open MR).
+- Keep deliverables and diagnostics. Remove other temporary files this task created.
+- At task completion, remove its clean worktree with `git worktree remove` once its work is pushed or merged. Keep task branches until their tips are merged into the intended target. For squash or rebase merges, verify the exact PR head SHA and target. Delete merged task branches locally with `git branch -d` and on the remote. If safe deletion fails, keep the branch and report it.
 
 # Context engineering: Skills, AGENTS.md and docs
 
-- Per-project local and steward state lives under `<repo>/.local/`. Verify runtime reality against live state and probes, and call out doc-vs-measurement conflicts.
-- When a skill the user references (`$name` / `/name`), or a dependency a Skill body declares as `$name`, is not in the current environment's skill list, look for its `SKILL.md` in order: first `~/.agents/skills/<name>/`, then the current repo's `.agents/skills/<name>/`. Read these two paths directly; skill directories are mostly symlinks, and search tools don't follow symlinks by default, so not finding it by search doesn't mean it's missing.
+- Keep project-local state under `<repo>/.local/`.
+- Verify runtime claims against live evidence and flag discrepancies with documentation.
+- For an unlisted requested skill or skill dependency, read `~/.agents/skills/<name>/SKILL.md` directly, then try `<repo>/.agents/skills/<name>/SKILL.md` if missing.
 
 ## Shared workspace
 
-- Always assume other users or agents are modifying the current workspace in parallel; check the current branch, `git status --short` and `git worktree list` when starting work and before committing or merging.
-- Treat stash and autostash, which have side effects, as unavailable. To preserve state, create a local commit; pass `--no-autostash` when running rebase, merge or pull.
+- Treat workspaces as shared. Check `git status --short --branch` and `git worktree list` before editing a repository and again before committing or merging.
+- Preserve other people’s staged and unstaged changes. Commit only changes in scope. Avoid stash and pass `--no-autostash` to rebase, merge and pull.
 - Keep the default workspace on the trunk branch; switch the main workspace's branch only when the user explicitly asks. If changes conflict with the current workspace, make them in a worktree and tell the user explicitly.
-- Consolidate changes for the same deliverable onto a single feature branch and a single MR/PR for unified review: when one goal is split into multiple tickets or threads, relay work locally on that shared branch—running targeted local tests and committing (optionally pushing the unopened branch) after each step without opening intermediate MRs or waiting on intermediate CI—and open one consolidated MR once the deliverable is complete and locally verified (overriding per-ticket MR defaults such as `/implement`). Split into separate MRs only when components must ship on independent schedules, the accumulated diff or multi-day drift makes a single MR hard to review or rebase, or the user asks to ship incrementally.
-- When writing a PR/MR body (including with the `pr` or `$submit-pr-mr` skills), if the target repository defines `.github/PULL_REQUEST_TEMPLATE.md` or PR body format requirements in `AGENTS.md`, follow the repository template first and apply a skill's template only when the repository defines none.
+- For PR/MR workflows, use one branch per deliverable across tickets and threads. Test and commit each step locally without waiting on intermediate CI. Open one PR/MR after local verification. Split for independent releases, review or rebase difficulties, or at my request.
+- Follow the target repository’s PR/MR format. Use a skill template only if the repository specifies none.
