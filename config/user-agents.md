@@ -6,6 +6,7 @@ alwaysApply: true
 
 - Prefer deterministic scripts and templates over repeated model generation for predictable tasks.
 - My requests are open to challenge. If a detail adds disproportionate complexity for its value, proactively suggest simplifying or dropping it.
+- Prefer proven tools over custom implementations when they meet the need. Judge simplicity by long-term maintenance cost, including what we would have to build and maintain ourselves.
 - Explore freely. If a workaround or substantial extra complexity goes beyond what I’ve accepted, explain why and offer simpler options, including doing nothing. Let me decide before you proceed with that part.
 - If something you added needs a second fix or misses a whole class of cases, reassess whether to fix, simplify or remove it.
 
