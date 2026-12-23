@@ -2,6 +2,10 @@
 description: Shared user-scope agent rules
 alwaysApply: true
 ---
+# Communication
+
+- In replies to me, replace IDs such as issue numbers, PR/MR numbers and commit hashes with a brief description of the specific problem or change.
+
 # Execution
 
 - Prefer deterministic scripts and templates over repeated model generation for predictable tasks.
