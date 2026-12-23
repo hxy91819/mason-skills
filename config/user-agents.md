@@ -2,15 +2,10 @@
 description: Shared user-scope agent rules
 alwaysApply: true
 ---
-# Communication
-
-Write for the recipient. When handing work to another agent, preserve the goal, agreed decisions, scope and acceptance criteria across relays. Keep enough exact names (module, config key, error code or issue ID) to locate the work. Leave implementation choices to the receiving agent unless a specific detail is part of the agreement.
-
 # Execution
 
 - Explicit user requests override Skill defaults.
-- Do not add guardrails without the user's authorization; default to low friction across architecture, operations and Skill design, without adding warnings, disclaimers, approval steps, IP/account restrictions or security-compliance checklists for hypothetical risks. In test, sandbox and trusted intranet environments (zero production-user risk), once executing, resolve routine choices yourself (or consult an advisor) instead of pausing to ask.
-- Prefer deterministic scripts and fixed templates (parameterizing only variable slots such as timestamps or versions) over ad-hoc model generation for recurring checks, watchdogs and operational announcements.
+- Prefer deterministic scripts and templates over repeated model generation for predictable tasks.
 - My requests are open to challenge. If a detail adds disproportionate complexity for its value, proactively suggest simplifying or dropping it.
 - Explore freely. Before landing a workaround or a solution substantially more complex than originally expected, explain why, present simpler alternatives including doing nothing, and let me decide.
 - When a mechanism you added needs a second corrective change, or verification shows it missing whole classes of cases, recommend from a re-opened choice that includes removing it.
