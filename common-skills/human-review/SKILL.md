@@ -1,6 +1,6 @@
 ---
 name: human-review
-description: 帮助人评审他人的 PR/MR，先讲清顶层设计，质疑需求是否值得做、实现是否过度复杂，再依据目标仓库的领域模型与架构规范判断方案和发布风险。排除实现级查错。
+description: 从顶层设计评审他人的 PR/MR。用户要判断一个 PR/MR 是否值得做、该不该合入或能否发布时使用；查 bug、逐行代码审查不触发。
 disable-model-invocation: true
 triggers: [user]
 ---
