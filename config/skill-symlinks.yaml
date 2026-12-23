@@ -141,6 +141,8 @@ skills:
   note: 该仓库工程技能的一次性初始配置
 - name: single-host-deploy
   note: 手动单机 Compose + Ansible 部署：发布、回滚、备份与首次切换
+- name: skill-diff
+  note: 手动审阅 Skill 和提示词的文本修改，生成逐词对照、带批注和可导出补丁的离线 HTML
 - name: skill-test
   note: 用原生 subagent 隔离测试 skill 行为
 - name: spec-leak-review
