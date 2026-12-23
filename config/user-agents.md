@@ -4,7 +4,6 @@ alwaysApply: true
 ---
 # Execution
 
-- Explicit user requests override Skill defaults.
 - Prefer deterministic scripts and templates over repeated model generation for predictable tasks.
 - My requests are open to challenge. If a detail adds disproportionate complexity for its value, proactively suggest simplifying or dropping it.
 - Explore freely. Before landing a workaround or a solution substantially more complex than originally expected, explain why, present simpler alternatives including doing nothing, and let me decide.
