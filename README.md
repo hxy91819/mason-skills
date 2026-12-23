@@ -82,6 +82,7 @@ common-skills/
 │   └── tests/
 ├── agent-rules-govern/        # Rule inventory, executable checks and context evaluation
 ├── agent-rules-review/        # Adversarial review of rule migrations
+├── skill-diff/                # Annotated side-by-side Skill and prompt changes ($skill-diff)
 ├── test-audit/                # Test authoring gate and proof audit ($test-audit, adapted from OpenClaw)
 │   ├── SKILL.md
 │   ├── CAMPAIGN.md
@@ -197,6 +198,7 @@ that directory from `PATH`, invoke a command with
 | [secure-release](common-skills/secure-release/) | Integrates fail-closed release pipelines using a versioned CI kit; npm is the first implemented adapter. |
 | [agent-rules-govern](common-skills/agent-rules-govern/) | 显式调用 `$agent-rules-govern`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。 |
 | [agent-rules-review](common-skills/agent-rules-review/) | 显式调用 `$agent-rules-review`，独立核对规则删减和迁移，找出遗漏的业务约束与自动检查的误判。 |
+| [skill-diff](common-skills/skill-diff/) | 手动调用 `$skill-diff`，按文件顺序对照 Skill 或提示词的多个版本。离线 HTML 标出逐词差异、行号和修改理由，支持切换基线、筛选待讨论项、导出补丁和目标全文。 |
 | [test-audit](common-skills/test-audit/) | Gates new tests and audits existing ones: per-declaration retain/fix/consolidate/delete ledger with evidence, junk-pattern checklist, retention bar, and a whole-subsystem campaign mode. Adapted from [OpenClaw's test-audit](https://github.com/openclaw/openclaw/tree/main/.agents/skills/test-audit) (MIT, Copyright OpenClaw Foundation). Explicit invocation only. |
 | [spec-leak-review](common-skills/spec-leak-review/) | Reviews and fixes leaked production instructions in websites, slides, and text, revalidates changes, and delivers HTML. Explicit invocation only; honors read-only and text-only requests. |
 | [submitting-github-issues-with-images](common-skills/submitting-github-issues-with-images/) | Uploads local screenshots, videos, or diagnostic attachments as GitHub Release Assets, embeds them in issues, PR bodies, or comments, and verifies the published result by reading it back online. Explicit invocation only, with a stated exception for authorized caller workflows. |

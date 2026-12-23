@@ -1,0 +1,6 @@
+interface:
+  display_name: "Skill 文本对照"
+  short_description: "逐条对照 Skill 或提示词的文本修改，生成带理由批注的离线双栏 HTML"
+  default_prompt: "用 $skill-diff 对照原文和修改稿，逐条批注理由和执行行为的变化，生成离线 HTML。"
+policy:
+  allow_implicit_invocation: false
