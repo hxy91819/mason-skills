@@ -4,7 +4,7 @@ alwaysApply: true
 ---
 # Communication
 
-- In replies to me, replace IDs such as issue numbers, PR/MR numbers and commit hashes with a brief description of the specific problem or change.
+- In replies to me, briefly describe each problem or change in plain language and include the corresponding PR or MR number in parentheses when available.
 
 # Execution
 
