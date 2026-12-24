@@ -738,6 +738,99 @@ environments:
             m.dispatch(self.args(), failing)
         self.assertEqual(sum(c[:2] == ('thread', 'spawn') for c in self.calls), 1)
 
+    def failover_fixture(self, enabled=True):
+        self.project_floor('medium')
+        cfg = m.yaml.safe_load(self.config.read_text())
+        cfg.update(failover=enabled)
+        cfg['defaults']['medium'] = ['primary', 'specialist']
+        self.config.write_text(m.yaml.safe_dump(cfg))
+        tid = m.dispatch(self.args(), self.fake, now=1000)['thread_id']
+        self.failed = {}
+
+        def call(*args):
+            if args[:2] == ('thread', 'show'):
+                if args[2] == 'parent':
+                    return {'thread': {'id': 'parent', 'status': 'idle'}}
+                return {'thread': self.failed[args[2]]}
+            return self.fake(*args)
+
+        self.failover_call = call
+        return self.fail_worker(tid, 'primary')
+
+    def fail_worker(self, tid, provider):
+        self.failed[tid] = dict(id=tid, projectId='proj', environmentId='env', parentThreadId='parent',
+                                providerId=provider, status='error', queuedMessageCount=0, parentNotifications='auto',
+                                failedTurn=dict(turnRequestId='req', inputAccepted=False, retryQueued=False))
+        self.requests[tid] = [{'type': 'client/turn/requested', 'data': {
+            'source': 'spawn', 'requestId': 'req', 'input': [{'type': 'text', 'text': 'original task'}]}}]
+        self.retry_diagnostics[tid] = dict(requestId='req', decision=dict(kind='decline', reason='beyond-maximum-wait'),
+                                           availability=dict(kind='blocked', retryAt=4000 * 1000))
+        return m.parser().parse_args(['--config', str(self.config), '--ledger', str(self.ledger), '--failover', tid, 'req'])
+
+    def test_automatic_handoff_preserves_native_spawn_contract(self):
+        args = self.failover_fixture()
+        original = next(c for c in self.calls if c[:2] == ('thread', 'spawn'))
+        self.assertNotIn('--parent-notifications', original)
+        self.assertEqual(original[original.index('--prompt') + 1], self.args().task)
+        result = m.failover_command(args, self.failover_call, now=1010)
+        spawn = self.calls[-1]
+        for key, expected in [('--parent-thread', 'parent'), ('--environment', 'env'), ('--project', 'proj'),
+                              ('--provider', 'specialist'), ('--model', 'deep-model'), ('--reasoning-level', 'medium'),
+                              ('--prompt', 'original task')]:
+            self.assertEqual(spawn[spawn.index(key) + 1], expected)
+        self.assertNotIn('--parent-notifications', spawn)
+        self.assertEqual(m.summarize_events(self.ledger, 1020)['failovers'], 1)
+        with self.assertRaises(m.DispatchError):
+            m.failover_command(args, self.failover_call, now=1020)
+        args = self.fail_worker(result['thread_id'], 'specialist')
+        self.assertEqual(m.failover_command(args, self.failover_call, now=1030),
+                         {"action": "exhausted", "earliest_probe": 4000})
+        self.assertEqual(self.spawn_counter, 2)
+        with self.assertRaises(m.DispatchError):
+            m.dispatch(self.args(), self.fake, now=1050)
+
+    def test_failover_waits_for_bb_and_rejects_unsafe_replays(self):
+        args = self.failover_fixture()
+        worker = self.failed['created_1']
+        diagnostic = self.retry_diagnostics['created_1']
+        for target, changes in [(worker, {'queuedMessageCount': 1}), (worker, {'status': 'idle'}),
+                                (worker, {'parentThreadId': 'other'}), (worker['failedTurn'], {'inputAccepted': True}),
+                                (worker['failedTurn'], {'retryQueued': True}), (diagnostic, {'requestId': 'stale'}),
+                                (diagnostic, {'decision': {'kind': 'retry'}})]:
+            with self.subTest(changes=changes), mock.patch.dict(target, changes), self.assertRaises(m.DispatchError):
+                m.failover_command(args, self.failover_call, now=1010)
+        for event in ['item/started', 'turn/input/accepted', 'client/turn/requested']:
+            with mock.patch.dict(self.requests, {'created_1': self.requests['created_1'] + [{'type': event, 'data': {}}]}):
+                with self.assertRaises(m.DispatchError):
+                    m.failover_command(args, self.failover_call, now=1010)
+        self.assertEqual(self.spawn_counter, 1)
+
+    def test_failover_disabled_does_not_change_dispatch(self):
+        args = self.failover_fixture(enabled=False)
+        with self.assertRaises(m.DispatchError):
+            m.failover_command(args, self.failover_call, now=1010)
+        self.assertEqual(self.spawn_counter, 1)
+        self.assertNotIn('failover_enabled', m.load_ledger(self.ledger)['entries'][0])
+
+    def test_failover_recovery_admits_one_probe_then_restores(self):
+        args = self.failover_fixture()
+        m.failover_command(args, self.failover_call, now=1010)
+        def pick(t):
+            return m.dispatch(self.args(), self.fake, now=t)['selection']['agent']
+        self.assertEqual(pick(3999), 'specialist')
+        self.assertEqual(pick(4000), 'primary')
+        self.assertEqual(pick(4001), 'specialist')
+        self.threads = [dict(id='created_4', status='idle', updatedAt=4002000)]
+        self.assertEqual(pick(4003), 'primary')
+
+    def test_failover_early_recovery_does_not_restore_hour_backoff(self):
+        import clear_recovered_quota_cooldowns as clear
+        args = self.failover_fixture()
+        m.failover_command(args, self.failover_call, now=1010)
+        ledger = m.load_ledger(self.ledger)
+        clear.release_recovered(ledger, {'primary': {'status': 'ok', 'windows': [{'usedPercent': 8}]}}, 1020)
+        self.assertEqual(m.health_cooldowns(ledger, 1021), {})
+
     def chain_config(self, chain):
         config = m.yaml.safe_load(self.config.read_text())
         config['defaults']['simple'] = chain

@@ -95,6 +95,8 @@ def release_recovered(ledger, usage, now):
         if int(entry.get("quota_reset_ts") or 0) <= now:
             continue
         entry.pop("quota_reset_ts", None)
+        if entry.get("handoff_request"):
+            entry["quota_recovered"] = True
         key = f"{entry.get('provider')}|{entry.get('model')}"
         if key not in cleared:
             cleared.append(key)

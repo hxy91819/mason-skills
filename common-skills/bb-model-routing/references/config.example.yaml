@@ -1,4 +1,6 @@
 version: 2
+# Optional same-tier Worker recovery. Install bb-plugin-routing-failover on the BB server first.
+# failover: true
 # Optional: override permissions globally (accept-edits, auto, full); defaults to full when omitted.
 # permission_mode: full
 # Hand-edit this switch to control whether dispatch passes --service-tier fast; defaults to false when omitted.

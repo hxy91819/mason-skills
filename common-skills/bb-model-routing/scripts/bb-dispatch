@@ -540,6 +540,8 @@ def health_cooldowns(ledger, now):
             continue
         at = outcome_time(entry)
         key = health_key(entry["provider"], entry["model"])
+        if entry.get("quota_recovered") and entry.get("handoff_request"):
+            continue
         reset_at = quota_reset_time(entry)
         if at < horizon and (reset_at <= now or successes.get(key, 0) > at):
             continue
@@ -960,6 +962,129 @@ def on_failure_command(args, call=bb, now=None):
     return cooled(reason, update_ledger(lpath, mark_failed, strict=True))
 
 
+def probe_sources(ledger, now):
+    """After automatic cooldown, allow one real dispatch until recovery or lease expiry."""
+    successes = latest_success_at(ledger)
+    failures = {}
+    for entry in ledger["entries"]:
+        if not entry.get("handoff_request") or entry.get("outcome") not in FAILED_OUTCOMES:
+            continue
+        key = health_key(entry["provider"], entry["model"])
+        at = outcome_time(entry)
+        if (entry.get("quota_recovered") or successes.get(key, 0) >= at
+                or max(at, quota_reset_time(entry)) < now - RECENT_WINDOW_SECONDS):
+            continue
+        if key not in failures or at > outcome_time(failures[key]):
+            failures[key] = entry
+    return failures
+
+
+def reserve_probe(path, source, now, dry_run):
+    def reserve(ledger):
+        current = next((e for e in ledger["entries"] if e["id"] == source["id"]), None)
+        if current is None or current.get("probe_until", 0) > now:
+            raise DispatchError("A recovery probe is already running.")
+        current["probe_until"] = now + 15 * 60
+        return []
+    if dry_run:
+        reserve({"entries": [dict(source)]})
+    else:
+        update_ledger(path, reserve, strict=True, require_lock=True)
+
+
+def validate_failed_worker(call, source, request):
+    """Recheck the failed request after admission and immediately before spawn."""
+    shown = call("thread", "show", source["id"])
+    child = shown.get("thread", shown)
+    failed = child.get("failedTurn") or {}
+    parent = source["parent_thread"]
+    if (child.get("id") != source["id"] or child.get("status") != "error" or child.get("parentThreadId") != parent
+            or child.get("providerId") != source["provider"] or child.get("projectId") != source["project"]
+            or child.get("environmentId") != source["environment"] or child.get("parentNotifications") != "auto"
+            or child.get("archivedAt") or child.get("deletedAt") or child.get("queuedMessageCount") != 0
+            or failed.get("turnRequestId") != request or failed.get("retryQueued") is not False
+            or failed.get("inputAccepted") is not False):
+        raise DispatchError("Worker is no longer eligible for automatic recovery.")
+    shown = call("thread", "show", parent)
+    owner = shown.get("thread", shown)
+    if (owner.get("id") != parent or owner.get("archivedAt") or owner.get("deletedAt")
+            or owner.get("status") not in ("active", "idle")):
+        raise DispatchError("Parent is unavailable.")
+
+
+def config_key(args):
+    return hashlib.sha256(str(Path(args.config).expanduser().resolve()).encode()).hexdigest()
+
+
+def failover_command(args, call=bb, now=None):
+    """Only the plugin's isolated failure notification can initiate automatic handoff."""
+    now = int(time.time() if now is None else now)
+    tid, request = args.failover
+    path = ledger_path_from(args)
+    source = next((e for e in load_ledger(path, strict=True)["entries"] if e.get("id") == tid), {})
+    if source.get("config_key") != config_key(args):
+        raise DispatchError("Routing configuration does not match the original dispatch.")
+    if (not source.get("failover_enabled") or source.get("purpose") != "work"
+            or source.get("outcome") != "spawned" or not source.get("parent_thread")
+            or source.get("difficulty") not in DIFFICULTIES or source.get("advisor")):
+        raise DispatchError("No eligible worker in the ledger.")
+    if overlay_path(source["parent_thread"]).exists():
+        raise DispatchError("Recheck parent routing overrides before switching agents.")
+    validate_failed_worker(call, source, request)
+    diagnostic = call("provider-retry", "explain", tid).get("diagnostic") or {}
+    decision = diagnostic.get("decision") or {}
+    if (diagnostic.get("requestId") != request or decision.get("kind") != "decline"
+            or call("provider-retry", "status", tid).get("retries") != []):
+        raise DispatchError("BB has not declined this request.")
+    events = call("thread", "log", tid, "--all")
+    requests = [e["data"] for e in events if e.get("type") == "client/turn/requested"]
+    if (not requests or requests[0].get("source") != "spawn" or requests[-1].get("requestId") != request
+            or any(r.get("retryOfRequestId") != requests[0].get("requestId") for r in requests[1:])
+            or any(e.get("type") in ("turn/input/accepted", "item/started", "item/completed")
+                   or (e.get("type") == "turn/completed" and e["data"].get("status") != "failed")
+                   for e in events)):
+        raise DispatchError("Task changed or execution already started.")
+    reset = max((t for e in events if (t := quota_error_reset(e)) is not None), default=None)
+    window = quota_window_reset(diagnostic, events, now)
+    reason = decision.get("reason")
+    if reason not in (*QUOTA_DECLINE_REASONS, "attempts-exhausted", "pool-unavailable"):
+        raise DispatchError("This decline is not a provider outage.")
+    quota = bool(reset or window or quota_classified({}, events))
+    if not quota and reason not in ("attempts-exhausted", "pool-unavailable"):
+        raise DispatchError("Unconfirmed provider failure.")
+
+    def claim(ledger):
+        entry = next(e for e in ledger["entries"] if e.get("id") == tid)
+        if entry.get("outcome") != "spawned" or entry.get("handoff_request"):
+            raise DispatchError("Worker already handled.")
+        entry.update(outcome="failed", outcome_ts=now, updated_ts=now, handoff_request=request)
+        if quota:
+            entry["quota"] = True
+            if reset or window:
+                entry["quota_reset_ts"] = max(reset or 0, window or 0)
+        return [cooled_event(ledger, entry, "quota" if quota else "provider", now, 0)]
+
+    updated = update_ledger(path, claim, strict=True, require_lock=True)
+    # Reconstruct only from the original worker, never accept a replacement prompt or permissions.
+    retry = parser().parse_args(["--config", str(args.config), "--ledger", str(path), "--redispatch", tid])
+    retry.handoff = source
+    retry.failed_request = request
+    retry.project = source["project"]
+    retry.permission_mode = source.get("permission_override")
+    try:
+        result = dispatch(retry, call, now=now)
+    except DispatchError as exc:
+        if exc.code != "tier_exhausted":
+            raise
+        sources = set(source.get("tried", [])) | {source["agent"]}
+        health = health_cooldowns(updated, now)
+        until = [health[health_key(e["provider"], e["model"])]["until"] for e in updated["entries"]
+                 if e.get("agent") in sources and e.get("handoff_request") and e.get("parent_thread") == source["parent_thread"]
+                 and health_key(e["provider"], e["model"]) in health]
+        return {"action": "exhausted", "earliest_probe": min(until, default=None)}
+    return {"thread_id": result["thread_id"]}
+
+
 def summarize_ledger(ledger, now=None):
     now = int(time.time() if now is None else now)
     by_difficulty = {d: {"total": 0, "failed": 0} for d in ROUTES}
@@ -1051,6 +1176,8 @@ def summarize_events(ledger_path, now, days=7):
                                       {**dict.fromkeys(counters.values(), 0), "max_level": 0})
         for bucket in (totals, day, target):
             bucket[key] += 1
+        if event.get("failover_from"):
+            totals["failovers"] = totals.get("failovers", 0) + 1
         if event.get("diverted"):
             totals["diverted_dispatches"] += 1
             day["diverted_dispatches"] += 1
@@ -1069,7 +1196,7 @@ def summarize_events(ledger_path, now, days=7):
                 totals["retried_then_cooled"] += 1
     # A fault retried in the original session ends one of two ways: recovered, or finally cooled.
     ended = totals["recovered"] + totals["retried_then_cooled"]
-    return {"window_days": days, **totals,
+    return {"window_days": days, **totals, "failovers": totals.get("failovers", 0),
             "retry_recovery_rate": round(totals["recovered"] / ended, 4) if ended else None,
             "recovered_by_attempt": recovered_by_attempt, "cooled_by_reason": cooled_by_reason,
             "by_target": by_target, "daily": [{"date": date, **counts} for date, counts in sorted(daily.items())]}
@@ -1365,7 +1492,8 @@ def restore_redispatch(args, call, source_id, thread):
     ledger = load_ledger(ledger_path_from(args), strict=True)
     entry = next((item for item in ledger["entries"]
                   if isinstance(item, dict) and item.get("id") == source_id), {})
-    difficulty = entry.get("requested_difficulty", entry.get("difficulty"))
+    difficulty = (entry.get("difficulty") if getattr(args, "handoff", None)
+                  else entry.get("requested_difficulty", entry.get("difficulty")))
     if difficulty not in ROUTES:
         raise DispatchError(f"the run ledger has no valid original difficulty for thread {source_id!r}.")
 
@@ -1960,11 +2088,23 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
         except DispatchError:
             return None
 
+    handoff = getattr(args, "handoff", None)
+    enabled = config.get("failover") is True
+    if handoff:
+        if not enabled or overlay_active or route != handoff["difficulty"] or environment != handoff["environment"]:
+            raise DispatchError("Recovery disabled or route changed.")
+        tried = [*handoff.get("tried", []), handoff["agent"]]
+        chain = [name for name in chain if name not in tried]
+        if not chain:
+            raise DispatchError("Same-tier candidates exhausted.", code="tier_exhausted")
+        candidate_weights = {name: candidate_weights[name] for name in chain}
+        full_chain = list(chain)
     lpath = ledger_path_from(args)
     ledger = load_ledger(lpath, strict=False)
     threads_cache = {"rows": None, "failed": False}
     reconciled = reconcile_outcomes(ledger, call, now, threads_cache=threads_cache)
     health = health_cooldowns(ledger, now)
+    probes = probe_sources(ledger, now) if enabled else {}
 
     if routing_mode in ("load-balance", "weighted-load-balance") and len(chain) > 1:
         active_counts = active_provider_counts(ledger, call, slots=slots, threads_cache=threads_cache)
@@ -2007,7 +2147,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     for index, alias in enumerate(chain):
         try:
             cd = cooldowns[alias]
-            if cd and (cd.get("reset_at") or (not all_cooled and alias != args.fallback_from)):
+            if cd and (handoff or health_key(*route_target(alias)) in probes or cd.get("reset_at") or (not all_cooled and alias != args.fallback_from)):
                 diverted.append(alias)
                 if cd.get("quota"):
                     quota_diverted.append(alias)
@@ -2031,6 +2171,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             permission = args.permission_mode or agent.get("permission_mode", override.get("permission_mode", config.get("permission_mode", default_permission)))
             if permission not in ("accept-edits", "auto", "full"):
                 raise DispatchError("permission_mode must be accept-edits, auto or full.")
+            if handoff and handoff["permission"] != "full" and permission != handoff["permission"]:
+                raise DispatchError("Replacement cannot change restricted permissions.")
             if permission not in modes:
                 raise DispatchError(f"{provider} does not support permission {permission}; pick a compatible tool, or pass the permission explicitly once the task is authorized.")
             catalog_key = (provider, model)
@@ -2057,6 +2199,9 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                 service_tier = "default"
             else:
                 service_tier = None
+            probe = probes.get(health_key(provider, model))
+            if probe:
+                reserve_probe(lpath, probe, now, args.dry_run)
         except DispatchError as exc:
             attempts.append({"agent": alias, "error": str(exc)})
             continue
@@ -2072,7 +2217,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     title = thread_title(args.title, args.task, args.difficulty, shape=shape)
     # Parent and child need not share a project: BB's --parent-thread allows a parent in another project, and
     # completion notices still reach it.
-    parent = context.get("thread") or {}
+    parent = {"id": handoff["parent_thread"]} if handoff else context.get("thread") or {}
     if not parent and os.environ.get("BB_THREAD_ID"):
         parent = (call("thread", "show", os.environ["BB_THREAD_ID"]).get("thread") or {})
     # A linked parent in auto mode needs nothing in the prompt: BB delivers the final reply, and telling the child
@@ -2164,7 +2309,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                     entry.update(review_of=args.review_of, review_round=args.review_round)
                 append_ledger_entry(fresh, entry, now=now)
                 # The review log outlives the live window and must link dispatch chains and grading reasons, so it carries the same minimal facts.
-                extra = {k: entry[k] for k in ("purpose", "parent_thread", "reasoning", "task_chars", "unknown", "escalated_from", "overlay", "advisor")
+                extra = {k: entry[k] for k in ("purpose", "parent_thread", "reasoning", "task_chars", "unknown", "escalated_from", "overlay", "advisor", "failover_from")
                          if entry.get(k) is not None}
                 if entry.get("requested_difficulty") != entry["difficulty"]:
                     extra["requested_difficulty"] = entry.get("requested_difficulty")
@@ -2173,7 +2318,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                                **extra, **({"diverted": diverted} if diverted else {}),
                                **({"quota_diverted": len(quota_diverted)} if quota_diverted else {})})
             return events
-        if args.purpose == "review":
+        if args.purpose == "review" or handoff:
             return update_ledger(lpath, apply, strict=True, require_lock=True)
         try:
             return update_ledger(lpath, apply, strict=False)
@@ -2182,6 +2327,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             return None
 
     # With a model scope, out-of-scope dispatches are recorded too so later queries do not count them as unknown models.
+    if handoff:
+        validate_failed_worker(call, handoff, args.failed_request)
     reservation = slots.reserve(provider, model) if provider in limits else None
     try:
         result = call(*command)
@@ -2203,6 +2350,8 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             raise DispatchError(f"creation response lacks a thread ID; concurrency reservation {reservation['id']} kept. Query threads first.")
         reservation["thread"] = str(created_id)
         slots.save()
+    if handoff and not created_id:
+        raise DispatchError("Replacement creation result is unknown.")
     if args.purpose == "review" and not created_id:
         raise DispatchError("Review creation response lacks a thread ID; check BB before retrying.")
     entry = None
@@ -2222,6 +2371,12 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             "task_chars": effective_task_chars(args.task),
             "outcome": "spawned",
         }
+        if (enabled and parent.get("id") and notifications == "auto" and args.purpose == "work"
+                and not overlay_active and not args.fallback_from and not path_mode):
+            entry.update(failover_enabled=True, environment=environment, permission=permission,
+                         permission_override=args.permission_mode, config_key=config_key(args))
+            if handoff:
+                entry.update(tried=tried, failover_from=handoff["id"])
         if unknown:
             entry["unknown"] = unknown[:UNKNOWN_MAX_CHARS]
         if escalate_from:
@@ -2273,6 +2428,7 @@ def parser():
                    help="send the task alone without Goal or reporting instructions, e.g. for role simulations; parent notifications still apply")
     p.add_argument("--dry-run", action="store_true", help="validate read-only and print the launch arguments without creating a thread; with --on-failure only report the action, scheduling no retry and writing no ledger")
     modes = p.add_mutually_exclusive_group()
+    modes.add_argument("--failover", nargs=2, metavar=("THREAD", "REQUEST"), help=argparse.SUPPRESS)
     modes.add_argument("--redispatch", metavar="THREAD_ID", help="retry a cooled failed thread with its original difficulty; check current decisions first, passing --task with the full updated brief if changed (default: first-turn task); accepts --fallback-from")
     modes.add_argument("--concurrency-status", action="store_true", help="read-only view of current provider usage and pending concurrency reservations; independent of the statistics ledger")
     modes.add_argument("--release-reservation", metavar="RESERVATION_ID", help="remove the given reservation after confirming the creation result; active threads still count by live BB status")
@@ -2316,6 +2472,11 @@ def main():
             summary = summarize_ledger(ledger, now)
             summary["retry_review"] = summarize_events(lpath, now)
             print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        if args.failover:
+            if args.dry_run:
+                raise DispatchError("--failover does not support --dry-run.")
+            print(json.dumps(failover_command(args)))
             return 0
         if args.on_failure is not None:
             print(json.dumps(on_failure_command(args), ensure_ascii=False, indent=2))

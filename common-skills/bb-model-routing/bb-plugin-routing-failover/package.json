@@ -1,0 +1,25 @@
+{
+  "name": "bb-plugin-routing-failover",
+  "version": "0.1.0",
+  "keywords": [
+    "bb-plugin"
+  ],
+  "type": "module",
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.261",
+    "@types/node": "^22.20.5",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.261"
+  },
+  "bb": {
+    "name": "Routing Failover",
+    "description": "Recover failed bb-dispatch workers using the same difficulty and native parent notifications.",
+    "branding": {
+      "icon": "ArrowReloadHorizontal"
+    },
+    "server": "./server.ts"
+  }
+}
