@@ -117,6 +117,21 @@ echo '${JSON.stringify(reply)}'
       assert.deepEqual(sent, []);
     },
   );
+  await t.test("a fast failure waits for its parent’s outstanding spawn receipt", async () => {
+    const pending = { parent: "parent", until: Date.now() / 1000 + 120 };
+    await writeFile(
+      join(home, "ledger"),
+      JSON.stringify({ entries: [], starting: { ticket: pending } }),
+    );
+    const decision = await checkpoint({
+      initiator: "system",
+      thread: { id: "parent" },
+      queuedMessages: [{ ...row, createdAt: Date.now() }],
+    });
+    assert.equal(decision.action, "wait");
+    await attempt([{ ...row, createdAt: Date.now() - 130000 }]);
+    await writeFile(join(home, "ledger"), JSON.stringify({ entries: [source] }));
+  });
   await t.test("only consumes the isolated failure and dispatches once", async () => {
     await attempt();
     await attempt();

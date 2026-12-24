@@ -41,8 +41,11 @@ const dispatcher = join(dir, "bb-dispatch");
 const ledgerPath =
   process.env.BB_DISPATCH_LEDGER_PATH ?? join(homedir(), ".cache/bb-dispatch/ledger.json");
 
-async function entries(): Promise<Entry[]> {
-  return JSON.parse(await readFile(ledgerPath, "utf8")).entries;
+async function ledger(): Promise<{
+  entries: Entry[];
+  starting?: Record<string, { parent: string; until: number }>;
+}> {
+  return JSON.parse(await readFile(ledgerPath, "utf8"));
 }
 
 export default function routingFailover(bb: BbPluginApi) {
@@ -56,7 +59,7 @@ export default function routingFailover(bb: BbPluginApi) {
     const pending = await bb.sdk.threads.queuedMessages.list({ threadId: parent });
     if (
       !pending.some((row) => row.id === notice) &&
-      !(await entries()).some((e) => e.failover_from === child)
+      !(await ledger()).entries.some((e) => e.failover_from === child)
     ) {
       const worker = await bb.sdk.threads.get({ threadId: child });
       const failed = failure.parse(worker).failedTurn;
@@ -69,7 +72,7 @@ export default function routingFailover(bb: BbPluginApi) {
           ? " Earliest probe at " + new Date(job.earliest * 1000).toISOString() + "."
           : "";
         const text = job.exhausted
-          ? "All same-tier agents for " + child + " exhausted." + next
+          ? "Same-tier candidates for " + child + " are unavailable." + next
           : "Automatic same-tier recovery could not confirm a replacement for " +
             child +
             ". Check the failed thread and bb-dispatch history before retrying.";
@@ -144,7 +147,21 @@ export default function routingFailover(bb: BbPluginApi) {
       return pass;
     const parent = ctx.thread.id;
     try {
-      const source = (await entries()).find((e) => e.id === child);
+      const data = await ledger();
+      const source = data.entries.find((e) => e.id === child);
+      if (
+        !source &&
+        Date.now() - row.createdAt < 125000 &&
+        Object.values(data.starting ?? {}).some(
+          (s) => s.parent === parent && s.until * 1000 > Date.now(),
+        )
+      ) {
+        return {
+          action: "wait",
+          reason: "Waiting for the worker creation receipt",
+          recheckAt: Date.now() + 500,
+        };
+      }
       if (
         !source?.failover_enabled ||
         source.outcome !== "spawned" ||

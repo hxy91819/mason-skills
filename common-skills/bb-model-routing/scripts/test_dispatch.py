@@ -789,6 +789,13 @@ environments:
         with self.assertRaises(m.DispatchError):
             m.dispatch(self.args(), self.fake, now=1050)
 
+    def test_failover_reports_exhaustion_when_remaining_candidate_is_unavailable(self):
+        args = self.failover_fixture()
+        self.providers[1]["available"] = False
+        self.assertEqual(m.failover_command(args, self.failover_call, now=1010),
+                         {"action": "exhausted", "earliest_probe": 4000})
+        self.assertEqual(self.spawn_counter, 1)
+
     def test_failover_waits_for_bb_and_rejects_unsafe_replays(self):
         args = self.failover_fixture()
         worker = self.failed['created_1']

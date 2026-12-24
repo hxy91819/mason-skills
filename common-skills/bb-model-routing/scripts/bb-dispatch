@@ -1064,24 +1064,16 @@ def failover_command(args, call=bb, now=None):
                 entry["quota_reset_ts"] = max(reset or 0, window or 0)
         return [cooled_event(ledger, entry, "quota" if quota else "provider", now, 0)]
 
-    updated = update_ledger(path, claim, strict=True, require_lock=True)
+    update_ledger(path, claim, strict=True, require_lock=True)
     # Reconstruct only from the original worker, never accept a replacement prompt or permissions.
     retry = parser().parse_args(["--config", str(args.config), "--ledger", str(path), "--redispatch", tid])
     retry.handoff = source
     retry.failed_request = request
     retry.project = source["project"]
     retry.permission_mode = source.get("permission_override")
-    try:
-        result = dispatch(retry, call, now=now)
-    except DispatchError as exc:
-        if exc.code != "tier_exhausted":
-            raise
-        sources = set(source.get("tried", [])) | {source["agent"]}
-        health = health_cooldowns(updated, now)
-        until = [health[health_key(e["provider"], e["model"])]["until"] for e in updated["entries"]
-                 if e.get("agent") in sources and e.get("handoff_request") and e.get("parent_thread") == source["parent_thread"]
-                 and health_key(e["provider"], e["model"]) in health]
-        return {"action": "exhausted", "earliest_probe": min(until, default=None)}
+    result = dispatch(retry, call, now=now)
+    if result.get("action") == "exhausted":
+        return result
     return {"thread_id": result["thread_id"]}
 
 
@@ -2095,8 +2087,6 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             raise DispatchError("Recovery disabled or route changed.")
         tried = [*handoff.get("tried", []), handoff["agent"]]
         chain = [name for name in chain if name not in tried]
-        if not chain:
-            raise DispatchError("Same-tier candidates exhausted.", code="tier_exhausted")
         candidate_weights = {name: candidate_weights[name] for name in chain}
         full_chain = list(chain)
     lpath = ledger_path_from(args)
@@ -2208,6 +2198,9 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
         choice = (index, alias, provider, model, reasoning, service_tier)
         break
     if choice is None:
+        if handoff:
+            resets = [cd["until"] for name in set(tried + chain) if (cd := cooldown_for(name))]
+            return {"action": "exhausted", "earliest_probe": min(resets, default=None)}
         detail = "; ".join(f"{item['agent']}: {item['error']}" for item in attempts)
         raise DispatchError(f"no candidate in defaults.{route} chain {chain} is usable: {detail}")
     index, alias, provider, model, reasoning, service_tier = choice
@@ -2278,10 +2271,16 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     if args.dry_run:
         return {"dry_run": True, "selection": plan, "argv": ["bb", *command, "--json"]}
 
+    managed = (enabled and parent.get("id") and notifications == "auto" and args.purpose == "work"
+               and not overlay_active and not args.fallback_from and not path_mode)
+    ticket = uuid.uuid4().hex if managed else None
+
     def persist(extra_cooldowns=(), entry=None):
         """Merge this run's outcomes, cooldowns and new entry into the latest ledger and record review events."""
         def apply(fresh):
             events = []
+            if ticket:
+                fresh.get("starting", {}).pop(ticket, None)
             entries = {item.get("id"): item for item in fresh.get("entries", []) if isinstance(item, dict)}
             for update in reconciled:
                 target = entries.get(update["id"])
@@ -2330,6 +2329,18 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     if handoff:
         validate_failed_worker(call, handoff, args.failed_request)
     reservation = slots.reserve(provider, model) if provider in limits else None
+    if ticket:
+        # A provider may fail before the spawn receipt arrives. Give BB a bounded
+        # recheck window only for parents with an outstanding managed spawn.
+        def announce(fresh):
+            pending = {k: v for k, v in fresh.get("starting", {}).items() if v["until"] > now}
+            pending[ticket] = {"parent": parent["id"], "until": int(time.time()) + 125}
+            fresh["starting"] = pending
+            return []
+        try:
+            update_ledger(lpath, announce, strict=True, require_lock=True)
+        except Exception as exc:
+            print(f"warning: cannot announce worker creation: {exc}", file=sys.stderr)
     try:
         result = call(*command)
     except DispatchError as exc:
@@ -2371,8 +2382,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             "task_chars": effective_task_chars(args.task),
             "outcome": "spawned",
         }
-        if (enabled and parent.get("id") and notifications == "auto" and args.purpose == "work"
-                and not overlay_active and not args.fallback_from and not path_mode):
+        if managed:
             entry.update(failover_enabled=True, environment=environment, permission=permission,
                          permission_override=args.permission_mode, config_key=config_key(args))
             if handoff:
