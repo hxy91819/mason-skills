@@ -786,8 +786,8 @@ def workbook_location(repo=None):
     return common.parent / ".local" / "steward", common
 
 
-START_NOTE = ("Recover confirmed scope and dependencies. Dispatch ready work. Hand unresolved design or scope "
-              "choices to the user as issues for a separate session. Pause only dependent work.")
+START_NOTE = ("Recover confirmed decisions, priorities and dependencies. Coordinate ready work. "
+              "Bring open plan decisions to the user with a recommendation. Pause only dependent work.")
 
 
 def init_workbook(repo=None):

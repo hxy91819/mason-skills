@@ -12,10 +12,9 @@ For each registered steward:
   compaction asks the steward to re-read the rules, workbook and requirement ledger. The count follows the thread;
   opening a successor remains a manual steward decision.
 - Running, queued messages, pending interaction or background activity: skip reconciliation and retries.
-- During reconciliation, child threads on "in progress" route lines that were created 12 hours ago or more are
-  listed to the steward once, and again every 24 hours while they stay on the line: a long session carries stale
-  context, so the steward decides whether to move the remaining work to fresh threads. This is a reminder, not a
-  reconciliation problem: it is never escalated to the user and does not fail reconciliation.
+- During reconciliation, list child threads on "in progress" route lines once at 12 hours of age and again
+  every 24 hours while they stay on the line. The reminder goes only to the steward and leaves reconciliation
+  and thread ownership unchanged.
 - Failed quota/rate-limit turn: open one successor when recovery is at least 60 minutes away or unknown.
   A HANDOVER NEEDED title flags uncertain failures, unsuccessful launches or missing registration on the next run.
 - Other turn failed with no retry queued: `bb thread retry` at 0/30/60/120/240/240-minute intervals, at most 6 times;
@@ -817,10 +816,9 @@ class Checker:
         if not self.dry_run:
             listed = "; ".join(f"{d['id']} created {d['hours']} h ago" for d in due)
             try:
-                self.bb.tell(tid, f"{TAG} Child threads on in-progress route lines have lived long: {listed}. A long "
-                             "session carries superseded instructions and abandoned approaches; see bb-steward "
-                             "\"Fresh thread for the next task\" for whether the remaining work should move to a "
-                             "fresh thread. No reply to the watchdog needed.")
+                self.bb.tell(tid, f"{TAG} Child threads on in-progress route lines: {listed}. "
+                             "Keep related work with its current owner while it is making progress. "
+                             "See bb-steward \"Thread continuity\". No reply to the watchdog needed.")
                 note["ok"] = True
             except Exception as exc:
                 note.update(ok=False, detail=str(exc)[:200])

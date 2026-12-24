@@ -978,7 +978,10 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(self.bb.tells), 1)
         self.assertEqual(self.bb.retries, [])
         self.assertIn("long_lived", [e.get("source") for e in watch.read_events(self.state_path)])
-        reminders = lambda: [m for _, m in self.bb.tells if "lived long" in m]
+
+        def reminders():
+            return [message for recipient, message in self.bb.tells if recipient == TID and child in message]
+
         self.assertEqual(reminders(), [])
         self.tick(NOW + HOUR)
         self.assertEqual(len(reminders()), 1)

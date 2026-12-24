@@ -1,6 +1,6 @@
 interface:
   display_name: "BB Steward"
   short_description: "Drive confirmed plans and coordinate task dependencies"
-  default_prompt: "Use $bb-steward to drive the confirmed plan. Dispatch ready work, investigate blockers, hand off design and scope issues for separate discussion, and maintain the workbook."
+  default_prompt: "Use $bb-steward to coordinate the confirmed plan, prevent conflicts, verify delivery and bring me recommendations for any decisions the plan leaves open."
 policy:
   allow_implicit_invocation: false

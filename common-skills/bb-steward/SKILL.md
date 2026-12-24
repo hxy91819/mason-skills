@@ -10,8 +10,20 @@ triggers:
 
 ## Before sending work to a child
 
-This rule governs every dispatch, retry, follow-up and workbook update below. Track discussion and
-execution separately for each matter. Independent confirmed work continues.
+Coordinate the confirmed goal across threads. Track discussion and execution separately for each matter.
+Apply these roles to every dispatch, retry, follow-up and workbook update.
+
+- **The steward** breaks down agreed work, schedules it by the user's priorities and task dependencies, coordinates shared
+  resources and verifies delivery. Run independent work in parallel when useful. Serialize conflicting
+  writes, test windows and merges.
+- **Workers** choose implementation details within the agreed design, behavior and acceptance criteria.
+- **The user** makes all other decisions left open by the confirmed plan, their instructions and standing
+  rules, even when the choice looks low-risk. These include technology selection, added complexity or
+  maintenance costs, scope, acceptance criteria and competing business priorities. Pause only the work
+  that depends on the decision. See “Issue handoff”.
+
+For example, schedule two jobs sharing a test pool yourself. If only one can meet its deadline and the
+user has set no priority, explain the impact and ask which takes precedence.
 
 **Discussion is the default.** Questions, frustration, preferences, proposed solutions and corrections
 to your understanding stay here. Let the user finish a series of messages. Answer from available evidence,
@@ -33,33 +45,24 @@ conflict. Write the brief yourself and proceed without asking again about the pl
   work still leaves it open. “Add this case to the manual” authorizes that edit alone.
 - Standing permission to investigate incidents and recover by the manual remains active. Designing a new
   recovery procedure or building a tool requires its own decision. Apply the same distinction to docs.
-- Choose details that preserve agreed behavior and acceptance criteria. Deduplicating alerts leaves the
-  trigger threshold intact. Return any proposed change of behavior, target, scope or trade-off to discussion.
-  Use “Issue handoff” for complex choices.
 - Routine progress needs no reply. Record durable facts in the workbook and requirement ledger. Contact
   the child only when it needs something to proceed, such as a confirmed change, a dependency update
   or a correction to meet agreed criteria. Combine related updates into one message.
 
 ## Execution
 
-Drive the confirmed plan through dispatch, verification and delivery.
 Reuse the project plan or tracker. If the route cannot show all dependencies and there is no existing list,
 use the [local task template](references/execution.md) beside the workbook.
 For each unfinished task track its owner, prerequisites, expected output and acceptance condition. On intake,
-takeover and every result or blocker, check all affected downstream tasks. Dispatch ready independent work,
-coordinate shared resources and get support for stalled work. Keep the workbook at stage level.
+takeover and every result or blocker, check affected downstream tasks and start ready work. Keep the workbook
+at stage level.
 
-The steward owns decomposition, coordination, troubleshooting and acceptance. Check readily available facts
-directly. During execution, when an authorized task needs heavy reading or
-investigation — reading code and docs, digging through server logs for bug clues, gathering public sentiment and
-external information — dispatch a read-only research thread: give it only the question, without the steward's
-guesses; have it return facts and possible causes with evidence; it does not decide what to do and changes nothing.
-Bugs the user reports go to a fix thread only once the user confirms this is a bug to be fixed, not a passing
-remark in discussion: the task brief carries the user's exact words, attachment paths and the plainly visible
-symptom; root-cause localization is the fix thread's job. Code and doc changes, long-running work and work that
-handles secrets are also dispatched. A child thread's summary drops detail, and
-its errors read just as confidently as its correct conclusions, so judgment is never outsourced and acceptance
-never relies on the summary alone. Only arrange an independent code review when the user explicitly requests one. Verify acceptance against the agreed goal and evidence even when a review report is available.
+Check readily available facts directly. Let the worker handling a task investigate it. For a separate
+research assignment, send a read-only thread the question without your guesses and request evidence
+for findings and possible causes. Dispatch code and doc edits, long-running work and work involving secrets.
+Once the user requests a bug fix, give the worker the user's exact words, attachment paths and visible symptom.
+Leave root-cause analysis to the worker. Arrange independent code review only on explicit user request.
+Verify acceptance against the agreed goal and evidence even when a summary or review is available.
 
 Before starting, load `$bb-model-routing`; dispatching, difficulty classification, task briefs and waiting
 rules all follow it.
@@ -77,10 +80,8 @@ then delete the workbook. The two systems never coexist.
 
 ## One steward, one goal
 
-A steward is responsible only for the goal in the workbook title. Stuffing in work outside that goal makes the route
-and decisions messier, fills context faster, compacts more often, and loses the rules faster. The goal can be a
-finite piece of work or a standing area the user has marked out (such as day-to-day maintenance of one environment);
-an area is never finished, so stewards are rotated via the watchdog's compaction reminders.
+Keep one point of coordination for all tasks serving the workbook goal. This can be a finite deliverable
+or a standing area the user has defined, such as day-to-day maintenance of one environment.
 
 - Take a confirmed user request that serves the goal or takes one or two dispatches without adding a route
   stage. A discovery by a worker does not expand the goal, even when the fix looks small.
@@ -167,8 +168,8 @@ written with the earlier Chinese vocabulary stay valid and keep their language; 
   thing in the wrong thread. Each item states what to do, background (what it is, why the user must do it now, what
   happens if not; explain codenames the user doesn't know), recommendation, why only the user can do it, which stage
   it blocks, date raised, status. "Why only the user can do it" starts with a category, written
-  `<category>: <detail>`, one of `direction` (what to build or cut, and product or architecture trade-offs between
-  approaches), `credentials`, `physical device` (including offline sessions), `external communication`,
+  `<category>: <detail>`, one of `direction` (an open plan decision under “Before sending work to a child”),
+  `credentials`, `physical device` (including offline sessions), `external communication`,
   `irreversible launch`, `user reserved` (only matters the user explicitly asked to rule on personally — never a
   catch-all for routine execution choices); anything else is driven by the steward, see “Issue handoff”.
   For items blocking no stage,
@@ -365,90 +366,72 @@ start"; registration clears this thread's old retired state.
 
 ## Issue handoff
 
-Apply “Before sending work to a child” to fixes and requests for support. For a real blocker,
-new out-of-scope dependency or complex design choice, investigate enough to hand off. Keep read-only
-investigation tied to the confirmed task. Quantify impact where possible and identify unknowns. Report known
-blockers immediately while evidence collection continues. Skip irrelevant findings. For relevant ones, follow
+For a blocker, new dependency or open plan decision, gather read-only evidence within the confirmed task.
+Quantify impact where possible and identify unknowns. Skip irrelevant findings. For relevant ones, follow
 [issue tracking and ownership](references/execution.md) to record or update one issue linked to affected tasks.
 
-For complex choices that need a separate discussion, give the user a link and a brief they can paste into a fresh session. Include the issue ID,
-confirmed goal and boundaries, observed gap, evidence links and attempts, affected tasks and downstream impact,
-what can continue, who can help, the exact question and the condition for resuming. Ask that session to return
-the ID, user-confirmed decision, scope, constraints and acceptance criteria. Leave design exploration there.
+When a user decision is needed, explain the options and consequences and recommend one. Challenge
+disproportionate complexity and suggest simplifying or dropping the work when warranted. Discuss here
+or let the user decide directly with the worker. If the user wants a separate discussion, link the
+issue and provide a brief with the goal, evidence, options, affected work and condition for resuming.
 
 - **Nonblocking** means the agreed outcome can still be delivered. Record the issue, surface it briefly and
   continue. Keep optional work outside the route until adopted. No approval or user to-do just for filing it.
-- **Blocking** means a confirmed task cannot proceed or pass acceptance. Flag it immediately, name the affected
-  branch and request the needed support. For execution support, contact the authorized owner or dispatch help
-  and track the dependency. For a design or scope ruling owned by the user, ask for the decision here or use
-  the separate discussion brief for complex choices. Link the issue in a `direction` to-do, recommend the next action
-  and mark the directly blocked stage `waiting on user`. Track downstream stages with `after`. Human-only actions
-  such as credentials use their own to-do category and need no design session. Continue all independent work and
-  handle notifications without a synchronous question tool. Reassess impact as dependencies change.
+- **Blocking** means a confirmed task cannot proceed or pass acceptance. Flag the affected work promptly.
+  For execution support, contact the authorized owner or dispatch help and track the dependency. For a user
+  decision, link the issue in a `direction` to-do. Human-only actions such as credentials use their own category.
+  For either user wait, mark only the directly blocked stage `waiting on user` and its dependents `after`.
+  Continue independent work asynchronously. When only waits remain, let the steward go idle. Surface the
+  question again only if its impact changes materially or the user asks.
 - **Ownership**: when transferred, dismissed or unrelated, remove user waits and reminders for that issue.
   Track only the remaining delivery dependency. Never infer that acceptance passed or reopen a dismissed issue
   because a task still fails. An optional issue does not prevent retirement.
-- **Return**: distinguish proposals from user decisions. Apply a confirmed decision once, update the same issue,
-  ledger and affected tasks, close the decision to-do and dispatch newly ready work. Check every prerequisite
-  before resuming each dependent. Close the issue when its resolution is verified or the user declines it.
-  Filing an issue alone never completes a blocked requirement.
+- **Return**: apply the user's decision once, including decisions made directly in a worker thread.
+  Check the user's message for the agreed scope and criteria, then sync the issue, ledger and affected tasks.
+  Close the decision to-do and resume work whose prerequisites are met. Close the issue when its resolution
+  is verified or the user declines it. Filing an issue alone never completes a blocked requirement.
 
 ## Progress loop
 
 1. For authorized work, search the ledger and route by topic keywords for similar requirements. Answer already-done
    ones with existing evidence; continue half-done ones under the original requirement row and stage rather than
-   opening a new number and redoing from scratch. Then verify the facts that determine task scope (ownership, live
-   or environment reality, the user's original intent); the task states verified facts, not speculation; if verifying
-   requires heavy reading, dispatch a read-only research thread first. When relaying work, carry forward the
-   original scope, decisions and acceptance criteria with the exact identifiers that distinguish this task from
-   adjacent work. Link the source for details. For follow-ups in the same thread, identify the task and send the
-   change. Leave implementation, line-by-line inspection and large data pulls to the child.
+   opening a new number and redoing from scratch. Verify ownership, environment and the user's intent.
+   Carry forward the confirmed scope, decisions, acceptance criteria and identifiers that distinguish the task.
+   In the brief, tell the worker to report open plan decisions with evidence and a recommendation,
+   wait for the user's choice on the affected steps and continue independent work. Link the source for
+   details. For follow-ups in the same thread, identify the task and send the change.
    Use `$bb-model-routing` for task briefs and difficulty tiers.
    Include the read-only workbook path under "Read first".
-2. On a completion notification or a blocked-needs-ruling notification, read only the notification summary, the
-   child thread's final reply and its git changes, not the whole child transcript; a strong-model session keeps its
-   context for judgment, not for child outputs. When the result is something the user will touch directly
+2. On a completion or decision request, read the notification, the worker's final reply, its git changes and
+   any relevant direct user instructions. When the result is something the user will touch directly
    (environment, configuration, cloud resources, external entry points), verify reality once with read-only commands
    before accepting and reporting. After a child thread completes, update the matching requirement row's status,
-   concrete result and material; unaccepted parts stay `In progress`.
-3. Check child decisions against the confirmed plan before acceptance. Return deviations for rework.
-   Record durable implementation choices under Key decisions. If a proposal changes scope, design
-   trade-offs or acceptance criteria, present the choice and your recommendation to the user. Keep it pending
-   until the user decides, even if the child already implemented it. Continue independent work.
+   concrete result and material. Use `Awaiting user` for a blocked user decision and `In progress` for ongoing work.
+3. Check the result against the confirmed plan before acceptance. Return clear deviations for rework.
+   For an unsettled choice, follow “Issue handoff” even if the worker already implemented its proposal.
+   Record durable, settled choices under Key decisions.
 4. Before redispatching a failed task, reconcile the original brief with subsequent instructions and confirmed
    workbook decisions. Follow `$bb-model-routing` to send any revised brief in the first turn.
 
-Five pacing constraints, the first three learned from a first production build that went through more than ten
-overnight rounds of "write list — review — CI — approval — receipt":
-- **List gaps before starting**: for provisioning, migration or first-build stages, have the child thread deliver a
-  gap list first (item by item against the existing environment: configuration, credentials, accounts, permissions,
-  network, migration, monitoring, each with owner and landing batch), then push forward in batches by the list.
-  Discovering one step at a time costs a full extra round per gap.
-- **Approve only high risk**: the steward approves only permission changes, deletions and irreversible operations,
-  spend beyond pay-as-you-go scope, and operations touching others' resources or account-level settings; everything
-  else the child thread executes directly from a merged, CI-passed exact list, with receipts merged alongside the
-  next batch.
-- **Dispatch long tasks quietly**: child threads that run in batches or wait for CI or review are dispatched with
-  `--parent-notifications stuck`, so progress doesn't wake the steward every turn; stalls are caught by closing
-  reconciliation and the watchdog.
-- **One line per deliverable**: a task is the unit of work, sized for one child thread; an MR is the unit of
-  delivery. One line (one branch, one MR) carries what the user would name as one thing; split it further only
-  where parts go live at different times or need different approvers, or to keep production configuration apart
-  from code. Dependent tasks commit to the line in sequence; smoke test and merge happen once per line,
-  and a line merges as soon as its tasks are done; then remove its worktree and branch. When someone outside
-  must approve the change, size it the way they ask. Every extra MR costs a CI round, a worktree on disk and one
-  more state to carry across compactions: a project landing about a hundred MRs a day ended with thousands of
-  leftover branches nobody could reconcile.
-- **Fresh thread for the next task**: a session that keeps working piles up superseded instructions and abandoned
-  approaches, and they steer what it does next: one acceptance thread, woken every 10 minutes for 20 hours,
-  stalled at 30 of 56 cases behind waits it could have cleared itself, while a fresh thread settled a sibling
-  problem in one round. Once a thread has delivered its task, the next task normally goes to a new thread, on the
-  same line too; fixes, small follow-ups and any user-requested review stay with it. Dispatch new requirements only within confirmed scope. "It already has all the context" means the knowledge lives only
-  in that session. When replacing such a thread, or when a line closes, ask the thread for knowledge candidates:
-  each states what later work would need and which existing repository document it corrects. Rule on each by the
-  admission test of "Key decisions"; most end with the thread. The thread writes only the adopted ones into the
-  repository, correcting or deleting stale text before adding new; run state (leases, build IDs, checkpoints)
-  goes into a hand-off note in thread storage for its successor.
+## Delivery
+
+- **List gaps before starting.** For provisioning, migration or first-build stages, ask the worker to compare
+  configuration, credentials, accounts, permissions, networking, migration and monitoring with the existing
+  environment. Identify an owner and delivery batch for each gap.
+- **Production batches.** Match approval requests to the user's existing authorization for the action and
+  target. Workers execute authorized operations from the merged, CI-passed list and include receipts with
+  the next batch. A new decision goes through “Issue handoff”.
+- **Dispatch long tasks quietly.** Use `--parent-notifications stuck` for work in batches or waiting on CI
+  or review. Closing reconciliation and the watchdog catch stalls.
+- **One line per deliverable.** Keep one branch and one MR for work the user would name as one thing.
+  Split for separate release times, approver requirements or separation of production configuration from code.
+  Commit dependent tasks in sequence. Smoke test once per line, merge when accepted and authorized, then
+  remove its worktree and branch per project rules.
+- **Thread continuity.** Keep related tasks and fixes with the worker that has the context. Open another
+  thread for useful parallel work, isolation or when stale context demonstrably impedes progress.
+  When replacing a worker or closing a line, ask what later work needs and which documents need correction.
+  Apply the “Key decisions” retention test. The worker updates only agreed documentation within scope,
+  correcting stale text first. Leave leases, build IDs and checkpoints in thread storage for a successor.
 
 ## Closing reconciliation
 
@@ -515,7 +498,7 @@ The watchdog does the following; throttling and escalation rules are in the scri
 - After every context compaction it nudges the steward to re-read the rules. A new steward is opened only when the
   steward or user manually chooses the `Takeover` flow.
 - When a child thread on an `in progress` line was created 12 hours ago or more, it lists the thread to the
-  steward once, then every 24 hours while it stays on the line; see "Fresh thread for the next task".
+  steward once, then every 24 hours while it stays on the line. See “Thread continuity”.
 
 On a `[bb-steward watchdog]` message, do what it says (reconciliation problems per "Closing reconciliation"); no
 reply to it is needed. Before escalating a repeated problem, check ownership and remove stale waits per “Issue handoff”. Report only
