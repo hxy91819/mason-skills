@@ -164,15 +164,29 @@ QUIET_REPORT_PROTOCOL = (
     "The parent thread is not notified automatically when your turn ends. Send it one message with "
     "`bb thread tell <parent-thread-ID>` only when: the parent must approve something; it must decide or you are stuck; "
     "a phase is complete (include a delivery summary); you find a problem outside your scope. Do not report progress. "
-    "Write facts that need an immediate record (such as resource IDs) to a workspace file first. "
     "If the task body says otherwise, the task body wins."
 )
 
 
+# Fingerprint the retired sections (heading included) so old instructions stay out of new prompts.
+# Full historical texts are covered by test_copied_task_with_legacy_protocol_is_stripped.
+LEGACY_REPORT_DIGESTS = {
+    "e38054df598457a3520b9d87f4401bd9dfbcb38fd90afa7a17526c0ab42cb4ba",  # Chinese auto
+    "07677cd2c1f09ebcca960e5b2b387fc042a0951c17f266be36913dcb1d16d40e",  # Chinese quiet
+    "35e6e0e3f425f1b9b42921cd2e5c71f7a8731c854ddf5f90fb5b406ad332f9cd",  # English auto
+    "cb1aacf07aead7c616d0308e444f135c34eba6494a18bb4ccadf47f284445110",  # English quiet
+}
+
+
 def strip_report_protocol(task):
-    """Remove an appended report protocol (current or legacy anchor) from a task copied from a child's first message."""
+    """Only a complete trailing protocol is removable. Headings may be quoted in the task."""
+    current = REPORT_PROTOCOL_ANCHOR + QUIET_REPORT_PROTOCOL
+    if task.endswith(current):
+        return task.removesuffix(current)
     for anchor in (REPORT_PROTOCOL_ANCHOR, *LEGACY_REPORT_PROTOCOL_ANCHORS):
-        task = task.split(anchor, 1)[0]
+        body, marker, tail = task.rpartition(anchor)
+        if marker and hashlib.sha256((marker + tail).encode()).hexdigest() in LEGACY_REPORT_DIGESTS:
+            return body
     return task
 
 

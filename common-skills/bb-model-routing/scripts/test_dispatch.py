@@ -335,12 +335,26 @@ environments:
             self.assertEqual(copied['selection']['candidates'], first['selection']['candidates'])
             self.assertEqual(copied['selection']['title'], first['selection']['title'])
 
-    def test_copied_task_with_legacy_chinese_protocol_is_stripped(self):
-        legacy_quiet = ('linked task\n\n## 回报方式（bb-dispatch 附加）\n'
-                        '回合结束不会自动通知父线程。只在这几种情况下用 `bb thread tell <父线程ID>` 发一条消息。')
-        legacy_auto = 'linked task\n\n## 回报方式（bb-dispatch 附加）\n回合结束时，BB 会自动把你的最终回复送达父线程。'
+    def test_quoted_report_sections_are_task_content(self):
+        for heading in ('## How to report (appended by bb-dispatch)', '## 回报方式（bb-dispatch 附加）'):
+            for body in ('', '请检查兼容性。', m.QUIET_REPORT_PROTOCOL + '\nContinue reviewing.'):
+                task = f'Review this document:\n\n{heading}\n{body}'
+                with self.subTest(task=task):
+                    result = m.dispatch(self.args('--task', task, '--no-report-protocol', '--dry-run'), self.fake)
+                    argv = result['argv']
+                    self.assertEqual(argv[argv.index('--prompt') + 1], task)
+
+    def test_copied_task_with_legacy_protocol_is_stripped(self):
+        # Full historical prompts from before f300063 and 9a6aa5e.
+        legacy = (
+            '\n\n## 回报方式（bb-dispatch 附加）\n回合结束时，BB 会自动把你的最终回复送达父线程；中途用 `bb thread tell` 给它发消息，每条都会唤醒或打断它。进度、阶段发现、新建资源和对父线程追加消息的回应，都留到回合结束按任务要求一次交代；需要即时留底的事实（如资源 ID）先写进工作区文件。任务正文另有约定时以正文为准。',
+            '\n\n## 回报方式（bb-dispatch 附加）\n回合结束不会自动通知父线程。只在这几种情况下用 `bb thread tell <父线程ID>` 发一条消息：需要父线程审批；需要它决定或你被卡住；阶段完成（附交付摘要）；发现不归你管的问题。进度不报。需要即时留底的事实（如资源 ID）先写进工作区文件。任务正文另有约定时以正文为准。',
+            "\n\n## How to report (appended by bb-dispatch)\nWhen your turn ends, BB automatically delivers your final reply to the parent thread; every message you send it mid-turn with `bb thread tell` wakes or interrupts it. Hold progress, interim findings, newly created resources and replies to the parent's follow-up messages until the turn ends and report them once as the task requires; write facts that need an immediate record (such as resource IDs) to a workspace file first. If the task body says otherwise, the task body wins.",
+            '\n\n## How to report (appended by bb-dispatch)\nThe parent thread is not notified automatically when your turn ends. Send it one message with `bb thread tell <parent-thread-ID>` only when: the parent must approve something; it must decide or you are stuck; a phase is complete (include a delivery summary); you find a problem outside your scope. Do not report progress. Write facts that need an immediate record (such as resource IDs) to a workspace file first. If the task body says otherwise, the task body wins.',
+        )
         expected = m.dispatch(self.args('--task', 'linked task', '--dry-run'), self.fake)
-        for copied_task in (legacy_quiet, legacy_auto):
+        for suffix in legacy:
+            copied_task = 'linked task' + suffix
             with self.subTest(copied_task=copied_task):
                 copied = m.dispatch(self.args('--task', copied_task, '--dry-run'), self.fake)
                 prompt = copied['argv'][copied['argv'].index('--prompt') + 1]

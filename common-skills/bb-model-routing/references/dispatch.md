@@ -25,7 +25,7 @@ bb-dispatch --difficulty complex --task 'Judge: rule on the failed validation of
 bb-dispatch --purpose advise --task 'Oracle: propose a plan for the specified technical question' --dry-run
 ```
 
-`--task` carries only the task itself: goal, scope, necessary inputs, and acceptance requirements. Provider, model, reasoning level, permissions, and catalog validation are handled by the script and configuration; they must not be written into the child-thread prompt, and the child agent is not asked to re-check them. When the user directly gives a provider or model requirement, the caller installs a temporary overlay (SKILL.md "Temporary routing") unless the user explicitly asks to change the main configuration.
+`--task` carries the caller’s original task prompt. Provider, model, reasoning level, permissions, and catalog validation are handled by the script and configuration; they must not be written into the child-thread prompt, and the child agent is not asked to re-check them. When the user directly gives a provider or model requirement, the caller installs a temporary overlay (SKILL.md "Temporary routing") unless the user explicitly asks to change the main configuration.
 
 Permission precedence: `--permission-mode` > `agents.<alias>.permission_mode` > environment configuration > top-level configuration. When none is configured, default to Full Access (`full`). When an explicitly configured or default permission is incompatible, report an error.
 
