@@ -68,12 +68,12 @@ defaults:
   simple:
     mode: weighted-load-balance
     candidates:
-      dsh: 2
+      codex: 2
       pi: 1
       cursor: 1
 ```
 
-A bare list such as `simple: [dsh, pi, cursor]` selects ordered fallback. Installing an overlay or dispatching with it warns on stderr and in `selection.warnings` when any overridden tier changes mode relative to the main defaults.
+A bare list such as `simple: [codex, pi, cursor]` selects ordered fallback. Installing an overlay or dispatching with it warns on stderr and in `selection.warnings` when any overridden tier changes mode relative to the main defaults.
 
 The overlay holds only `defaults` and `agents`; same-named difficulties and aliases replace the main configuration and environment blocks, everything else still comes from the main configuration. It applies only to dispatches from the current BB thread (`--overlay-thread` to target another) and expires after `--hours` (default 24). Setting it again replaces it whole. Dry-run once after setting it. Create, extend or clear overlays only when the user asks; when an expired-overlay warning appears, keep dispatching by the main configuration and mention it to the user. `--overlay-show` lists overlays, `--overlay-clear [<thread-ID>]` removes one. While active, every dispatch reports `selection.overlay` and a stderr warning, and the ledger entry carries `overlay: true`.
 

@@ -121,9 +121,9 @@ class TestAuthAlerts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = self.write_config(td, {
                 "medium": {"candidates": {"pi": 1, "codexl": 1, "cursor": 0}},
-                "simple": {"candidates": ["dsh"]},
-            }, {"codexl": {"provider": "codex-l"}, "dsh": {"provider": "acp-dsh"}})
-            self.assertEqual(job.weighted_providers(path), {"pi", "codex-l", "acp-dsh"})
+                "simple": {"candidates": ["agy"]},
+            }, {"codexl": {"provider": "codex-l"}, "agy": {"provider": "acp-agy"}})
+            self.assertEqual(job.weighted_providers(path), {"pi", "codex-l", "acp-agy"})
 
     def test_missing_config_yields_no_providers(self):
         self.assertEqual(job.weighted_providers(Path("/nonexistent/config.yaml")), set())
