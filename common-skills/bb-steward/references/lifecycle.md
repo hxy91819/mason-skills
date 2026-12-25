@@ -99,5 +99,5 @@ python3 scripts/steward_watch.py retire --reason 'handed over' --successor <new 
 ```
 
 The default target is the current thread. If `cleanup` is present, follow the top-level `next` for routing lines or evidence in
-the same turn. Report skipped plugin or retry cleanup. The watchdog retries failed unbinding.
+the same turn. Report skipped retry cleanup.
 Keep the workbook and thread. Tell the user the thread can be archived and later goals get a new steward.

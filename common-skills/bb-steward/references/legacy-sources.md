@@ -13,21 +13,9 @@ registration:
 python3 scripts/steward_watch.py register --workbook <workbook path> --ref origin/<branch> [--name <short name>]
 ```
 
-- The plugin and watchdog keep the original thread and host ownership, and Git's remote/branch is also part of
+- The watchdog keeps the original thread and host ownership, and Git's remote/branch is also part of
   same-goal matching: a new thread taking over a Git goal must pass the same `--ref` explicitly; when the same thread
   re-registers without it, the original ref is kept and the binding is not released.
-- Every time the Git entry is actively opened or refreshed, the remote is checked first and a SHA pinned; the
-  workbook, ledgers and relative links are read at that same SHA, usable even with no file on disk. An unreachable
-  remote, deleted ref or timeout is reported explicitly as unverifiable, never falling back to an old local ref.
-  Only "refresh remote document" re-checks the remote.
-- The body is shown read-only in the plugin; no persistent workbook copy is generated. Large documents and
-  directories are paginated; when not fully read, this is marked clearly with a continue button, and continuation
-  pages stay pinned to the same SHA. Directory links in the history index (e.g. `2026-10/`) are listed by the plugin,
-  then navigate to the original shard.
-- When reading via the plugin CLI/RPC, `document` returns the first page by default plus `next: {path, sha, offset}`
-  or `null`. Continuation parameters, offset units and output limits are in the plugin's own steward skill; when you
-  need to diagnose or export the body, load it by name, continue with the `next` actually returned, and never treat a
-  partial body as complete.
 - Deterministic checks: `python3 scripts/steward_workbook.py --mode check --repo <absolute repo path> --ref origin/<branch> --file <repo-relative path>`;
   `ledger-check` supports the same. When an operation has already pinned a SHA, use `--revision <40-char SHA>` instead
   of `--ref`; the output snapshot names that version and does not claim to be latest. Git sources do not support

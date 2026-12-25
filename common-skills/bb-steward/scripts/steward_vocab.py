@@ -103,8 +103,6 @@ DONE, ADOPTED, PARTIAL, IN_PROGRESS, AWAITING_USER, SUPERSEDED, EXCLUDED = (
 LEDGER_STATES = (DONE, ADOPTED, PARTIAL, IN_PROGRESS, AWAITING_USER, SUPERSEDED, EXCLUDED)
 LEDGER_STATE_ALIASES = {"完成": DONE, "採納": ADOPTED, "部分採納": PARTIAL, "進行中": IN_PROGRESS,
                         "待使用者": AWAITING_USER, "被覆蓋": SUPERSEDED, "排除": EXCLUDED}
-# The BB steward plugin UI reads these two counts from ledger-check `summary` under their legacy keys.
-PLUGIN_SUMMARY_KEYS = {IN_PROGRESS: "進行中", AWAITING_USER: "待使用者"}
 PERIOD_RE = re.compile(r"## \d{4}-\d{2}-\d{2} (?:onward ?\(.+?\)|起[（(].+?[）)])")
 PERIOD_HINT = "## <YYYY-MM-DD> onward (<topic>)"
 SESSION_REPLY_RE = r"(?i:session\s*reply)|[會会][話话]回[覆复]"

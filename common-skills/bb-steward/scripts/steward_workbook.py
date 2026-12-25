@@ -293,8 +293,7 @@ def check_ledger(text: str):
     close_period(last_line)
     if not periods:
         errors.append(f"Missing period heading: {vocab.PERIOD_HINT}.")
-    summary = {**counts, **{legacy: counts[state] for state, legacy in vocab.PLUGIN_SUMMARY_KEYS.items()}}
-    return {"ok": not errors, "stats": {"periods": periods, "rows": rows}, "summary": summary, "errors": errors}
+    return {"ok": not errors, "stats": {"periods": periods, "rows": rows}, "summary": counts, "errors": errors}
 
 
 def check_workbook_source(file, text, read, git_source=False, **check_args):

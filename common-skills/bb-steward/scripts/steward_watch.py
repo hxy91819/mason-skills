@@ -131,12 +131,6 @@ class Bb:
             raise WatchError(f"bb {' '.join(args[:2])} failed: {detail[:300]}")
         return data
 
-    def steward(self, command, **values):
-        args = ["steward", command]
-        for key, value in values.items():
-            args.extend(["--" + key.replace("_", "-"), str(value)])
-        return self._run(args, timeout=65)
-
     def threads(self, ids):
         try:
             return sw.fetch_threads(ids)
@@ -1083,8 +1077,6 @@ class Checker:
 
 def run(state, state_path, bb, now=None, dry_run=False):
     now = now if now is not None else time.time()
-    if not dry_run:
-        retry_plugin_unregistrations(state, bb, state_path)
     checker = Checker(state, state_path, bb, now, dry_run)
     stewards = state["stewards"]
     results = {}
@@ -1101,8 +1093,6 @@ def run(state, state_path, bb, now=None, dry_run=False):
             if outcome.get("remove"):
                 remember_retirement(state, tid, entry, "thread archived or deleted", now=now)
                 del stewards[tid]
-                if not dry_run:
-                    outcome["plugin"] = unregister_plugin(state, bb, tid, state_path)
             results[tid] = outcome
     if not dry_run:
         save_state(state_path, state)
@@ -1320,55 +1310,6 @@ def mark_thread_title(bb, thread, title=None):
         return {"status": "skipped", "reason": str(exc)[:200]}
 
 
-def sync_plugin(bb, command, thread, entry=None):
-    try:
-        values = {"thread": thread}
-        if command == "register":
-            git_source = bool(entry.get('ref'))
-            file = entry['path'] if git_source else entry['workbook']
-            target, kind = sw.source.ledger_entry(read_workbook(entry))
-            ledger = sw.source.resolve_link(file, target, git_source)
-            values.update(topic=entry['name'], workbook=file, ledger=ledger,
-                          checker=str(Path(sw.__file__).resolve()), ledger_kind=kind)
-            if git_source:
-                values.update(repo=entry['repo'], ref=entry['ref'])
-        bb.steward(command, **values)
-        return {"status": "registered" if command == "register" else "unregistered"}
-    except (sw.source.SourceError, WatchError, OSError, ValueError) as exc:
-        return {"status": "skipped", "reason": str(exc)}
-    except Exception:
-        return {"status": "skipped", "reason": "steward plugin not installed or not ready; the watchdog keeps running"}
-
-
-def unregister_plugin(state, bb, thread, state_path):
-    pending = list(dict.fromkeys(state.get("pending_plugin_unregistrations", [])))
-    if thread not in pending:
-        pending.append(thread)
-    state["pending_plugin_unregistrations"] = pending
-    save_state(state_path, state)
-    result = sync_plugin(bb, "unregister", thread)
-    if result["status"] == "unregistered":
-        pending.remove(thread)
-        state["pending_plugin_unregistrations"] = pending
-        save_state(state_path, state)
-    return result
-
-
-def retry_plugin_unregistrations(state, bb, state_path):
-    for thread in list(state.get("pending_plugin_unregistrations", []))[:20]:
-        active = state["stewards"].get(thread)
-        if active:
-            state["pending_plugin_unregistrations"].remove(thread)
-            save_state(state_path, state)
-        else:
-            result = unregister_plugin(state, bb, thread, state_path)
-            if result["status"] == "skipped":
-                pending = state["pending_plugin_unregistrations"]
-                pending.remove(thread)
-                pending.append(thread)
-                save_state(state_path, state)
-
-
 def remember_retirement(state, thread, entry, reason, successor=None, now=None):
     state.setdefault("retired", {})[thread] = {
         "name": entry.get("name", thread), "workbook": entry.get("workbook"),
@@ -1416,9 +1357,7 @@ def retire(state, bb, thread, state_path, reason="watchdog released manually", s
     removed = state["stewards"].pop(thread, None)
     if removed or thread not in state.get("retired", {}):
         remember_retirement(state, thread, removed or {}, reason, successor)
-    # Save the retirement first so a failed plugin sync cannot make the next run keep nudging.
     save_state(state_path, state)
-    plugin = unregister_plugin(state, bb, thread, state_path)
     try:
         bb.cancel_retry(thread)
         retry = {"status": "cancelled"}
@@ -1427,7 +1366,7 @@ def retire(state, bb, thread, state_path, reason="watchdog released manually", s
     if removed:
         append_events(state_path, [event(time.time(), thread, "unregister", reason=reason, successor=successor)])
     cleanup = retirement_cleanup(state["retired"][thread].get("workbook"))
-    return {"thread": thread, "removed": bool(removed), "plugin": plugin, "retry": retry,
+    return {"thread": thread, "removed": bool(removed), "retry": retry,
             **state["retired"][thread], **({"cleanup": cleanup, "next": RETIRE_CLEANUP_NOTE} if cleanup else {})}
 
 
@@ -1508,12 +1447,9 @@ def register(state, bb, thread, workbook, ref=None, name=None, project=None, scr
         automation = {"status": "skipped", "reason": "--no-automation"}
     else:
         automation = ensure_automation(state, bb, project, script_path or Path(__file__).resolve(), path)
-    plugin_result = sync_plugin(bb, "register", thread, entry)
-    if thread in state.get("pending_plugin_unregistrations", []):
-        state["pending_plugin_unregistrations"].remove(thread)
     title_result = mark_thread_title(bb, thread)
     return {"thread": thread, **entry, "automation": automation, "handovers": handovers,
-            "plugin": plugin_result, "title": title_result}
+            "title": title_result}
 
 
 def spawn_steward(state, bb, thread, goal, brief, moves=(), successor=False, provider=None, model=None,

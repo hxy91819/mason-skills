@@ -45,7 +45,7 @@ Load `$bb-model-routing` for dispatch, difficulty, briefs and waiting. After com
    registration flags. For a missing local workbook or ledger follow [setup](references/workbook-template.md).
 3. At startup and after moving the workbook, run
    `python3 scripts/steward_watch.py register --workbook <absolute path> [--name <short name>]`.
-   If `plugin.status` is `skipped`, include the path in replies. Otherwise omit it. Resolve any `handovers` per “Takeover”.
+   Resolve any `handovers` per “Takeover”.
 4. Recover the confirmed goal, scope and criteria. Resume ready work and keep unresolved proposals open.
 
 ## Workbook

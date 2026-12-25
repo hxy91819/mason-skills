@@ -62,14 +62,9 @@ class FakeBb:
         self.titles = []
         self.logs = []
         self.log_calls = []
-        self.plugin_calls = []
         self.spawned = []
         self.target_automations = {}
         self.retargeted = []
-
-    def steward(self, command, **values):
-        self.plugin_calls.append((command, values))
-        return {}
 
     def set(self, tid=TID, status="idle", idle=2 * HOUR, now=NOW, **flags):
         info = {"id": tid, "status": status, "archived": False, "queued": False, "interaction": False,
@@ -179,15 +174,13 @@ class WatchTests(unittest.TestCase):
         self.assertFalse(self.bb.retries)
         self.assertIn(TID, self.bb.cancelled)
 
-    def test_retire_does_not_require_plugin_availability_and_is_repeatable(self):
-        with mock.patch.object(self.bb, "steward", side_effect=watch.WatchError("offline")):
-            watch.retire(self.state, self.bb, TID, self.state_path, "goal closed")
+    def test_retire_is_repeatable(self):
+        first = watch.retire(self.state, self.bb, TID, self.state_path, "goal closed")
+        self.assertNotIn("plugin", first)
         saved = watch.load_state(self.state_path)
         self.assertNotIn(TID, saved["stewards"])
-        self.assertIn(TID, saved["pending_plugin_unregistrations"])
         watch.retire(saved, self.bb, TID, self.state_path)
         self.assertEqual(saved["retired"][TID]["reason"], "goal closed")
-        self.assertNotIn(TID, saved["pending_plugin_unregistrations"])
 
     def test_retire_lists_routing_lines_and_evidence_it_leaves_behind(self):
         project = self.dir / "project"
@@ -1217,55 +1210,8 @@ class CliTests(unittest.TestCase):
             self.assertIn("Watchdog did not finish", out.stdout)
 
 
-class PluginSyncTests(unittest.TestCase):
-    def test_register_reads_actual_header_link_and_skips_unavailable_plugin(self):
-        with tempfile.TemporaryDirectory() as temp:
-            workbook = Path(temp) / "workbook.md"
-            workbook.write_text("# Goal\n\n[Requirements ledger](different%20ledger.md)\n\n## Route\n")
-            entry = {"workbook": str(workbook), "name": "Goal"}
-            bb = FakeBb()
-            self.assertEqual(watch.sync_plugin(bb, "register", TID, entry)["status"], "registered")
-            self.assertEqual(bb.plugin_calls[0][1]["ledger"], str(Path(temp) / "different ledger.md"))
-            with mock.patch.object(bb, "steward", side_effect=watch.WatchError("not installed")):
-                self.assertEqual(watch.sync_plugin(bb, "register", TID, entry)["status"], "skipped")
-            self.assertEqual(watch.sync_plugin(bb, "unregister", TID)["status"], "unregistered")
-
-    def test_failed_unregister_survives_reload_and_retries_without_a_steward(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "watch.json"
-            state = watch.empty_state()
-            bb = FakeBb()
-            watch.save_state(path, state)
-            with mock.patch.object(bb, "steward", side_effect=watch.WatchError("unavailable")), mock.patch.object(watch, "Bb", return_value=bb), contextlib.redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(watch.main(["--state", str(path), "unregister", "--thread", TID]), 0)
-                self.assertEqual(json.loads(output.getvalue())["plugin"]["status"], "skipped")
-            state = watch.load_state(path)
-            self.assertEqual(state["pending_plugin_unregistrations"], [TID])
-            watch.run(state, path, bb, now=NOW, dry_run=True)
-            self.assertEqual(bb.plugin_calls, [])
-            watch.run(state, path, bb, now=NOW)
-            self.assertEqual(watch.load_state(path)["pending_plugin_unregistrations"], [])
-            self.assertEqual(bb.plugin_calls, [("unregister", {"thread": TID})])
-
-    def test_pending_cleanup_rotates_failures_instead_of_starving_later_threads(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "watch.json"
-            state = watch.empty_state()
-            blocked = [f"blocked-{i:02d}" for i in range(20)]
-            state["pending_plugin_unregistrations"] = [*blocked, "ready"]
-            bb = FakeBb()
-            real_steward = bb.steward
-            def steward(command, **values):
-                if values["thread"] in blocked:
-                    raise watch.WatchError("unavailable")
-                return real_steward(command, **values)
-            bb.steward = steward
-            watch.run(state, path, bb, now=NOW)
-            watch.run(state, path, bb, now=NOW)
-            self.assertEqual(bb.plugin_calls, [("unregister", {"thread": "ready"})])
-            self.assertNotIn("ready", state["pending_plugin_unregistrations"])
-
-    def test_git_ref_reregistration_and_reload_keep_source_binding_and_cancel_pending_cleanup(self):
+class GitRefRegistrationTests(unittest.TestCase):
+    def test_git_ref_reregistration_and_reload_keep_source_binding(self):
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp) / 'repo'
             subprocess.run(['git', 'init', '-q', str(repo)], check=True)
@@ -1281,20 +1227,13 @@ class PluginSyncTests(unittest.TestCase):
             subprocess.run(git + ['remote', 'add', 'origin', str(repo)], check=True)
             path = Path(temp) / 'watch.json'
             state = watch.empty_state()
-            state['pending_plugin_unregistrations'] = [TID]
             bb = FakeBb()
             result = watch.register(state, bb, TID, str(workbook), ref='origin/main', state_path=path, manage_automation=False)
-            self.assertEqual(result['plugin']['status'], 'registered')
+            self.assertNotIn('plugin', result)
             watch.save_state(path, state)
             state = watch.load_state(path)
-            watch.retry_plugin_unregistrations(state, bb, path)
             result = watch.register(state, bb, TID, str(workbook), state_path=path, manage_automation=False)
             self.assertEqual(result['ref'], 'origin/main')
-            self.assertEqual([cmd for cmd, _ in bb.plugin_calls], ['register', 'register'])
-            self.assertEqual(bb.plugin_calls[-1][1]['workbook'], 'workbook.md')
-            self.assertEqual(bb.plugin_calls[-1][1]['repo'], str(repo))
-            self.assertEqual(bb.plugin_calls[-1][1]['ledger_kind'], 'history')
-            self.assertEqual(state['pending_plugin_unregistrations'], [])
             other = watch.register(state, bb, 'other', str(workbook), state_path=path, manage_automation=False)
             self.assertEqual(other['handovers'], [])
             self.assertIn(TID, state['stewards'])
