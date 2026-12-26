@@ -142,10 +142,19 @@ Skills are plain markdown. You can adapt the instructions for other AI coding to
 
 ### Reuse the global setup on another machine
 
-Install Python 3 and PyYAML. Keep [Matt's skills](https://github.com/mattpocock/skills)
-in a sibling directory named `mattpocock-skills`, or export
-`SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR` in the environment that runs Git.
-Run this once from each `mason-skills` clone.
+Install Python 3 and PyYAML. Use [Mason's fork of Matt's skills](https://github.com/hxy91819/skills)
+for the project-stage prompts and tracker integrations. From the `mason-skills` root,
+clone it once into a sibling directory. The manifest links the selected skills directly
+from that checkout.
+
+```bash
+git clone https://github.com/hxy91819/skills.git ../mattpocock-skills
+```
+
+For an existing checkout, verify that `origin` points to `hxy91819/skills` and
+update it with `git -C ../mattpocock-skills pull --ff-only --no-autostash origin main`
+on `main`. For another location, set `SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR` in
+the environment that runs Git. Then enable the hooks and verify the links.
 
 ```bash
 git config core.hooksPath .githooks
@@ -153,7 +162,8 @@ python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode 
 python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode check
 ```
 
-When a pull updates the checkout by merge or rebase, Git applies the
+Pull the fork separately to update Matt's skills. When a pull updates
+`mason-skills` by merge or rebase, Git applies the
 [manifest](config/skill-symlinks.yaml) to `~/.agents/skills`. The four manual
 [development skills](dev-skills/) include the replacement for Matt's `implement`.
 The hooks remove only explicitly retired links from their named source. They

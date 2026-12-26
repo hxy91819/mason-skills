@@ -61,15 +61,15 @@ user 级 prompt 正文不在此清单范围内：由 [`config/user-agents.md`](.
 
 ### 在另一台机器上启用
 
-需要 Git、Python 3 和 PyYAML。已有仓库可直接复用。新机器从同一父目录克隆两个仓库，再进入 `mason-skills`。
+需要 Git、Python 3 和 PyYAML。Matt 技能优先使用 [Mason 的 fork](https://github.com/hxy91819/skills) 和清单软链，以保留项目阶段引导和工单系统定制。新机器从同一父目录克隆两个仓库。
 
 ```bash
 git clone https://github.com/hxy91819/mason-skills.git
-git clone https://github.com/mattpocock/skills.git mattpocock-skills
+git clone https://github.com/hxy91819/skills.git mattpocock-skills
 cd mason-skills
 ```
 
-如果 Matt 仓库放在其他位置，把 `SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR` 设为该仓库根目录，确保运行 Git 的环境也能读到它。脚本不会自动克隆外部仓库。
+如果同级目录已用于 Matt 原仓库，保留该仓库，另行克隆 fork。把 `SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR` 设为 fork 的根目录，确保运行 Git 的环境也能读到它。已有软链若指向其他来源，先核对 `check` 报告的冲突，保留其他项目和真实目录。脚本不会自动克隆、修改远端或覆盖其他来源的链接。
 
 在每份 `mason-skills` checkout 中执行一次以下命令。已有旧配置的机器先拉取最新版本。
 
@@ -79,7 +79,26 @@ python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode 
 python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode check
 ```
 
-之后 `git pull` 通过合并或变基更新仓库时，钩子会自动同步到 `~/.agents/skills`。宿主共用这个目录时会读到相同的技能，其他宿主的接入方式见 [harness-config-sync](../common-skills/harness-config-sync/SKILL.md)。单独更新 Matt 仓库或更换路径后，可再次执行 `apply` 和 `check`。检查返回 0 表示已同步。
+之后 `git pull` 通过合并或变基更新 `mason-skills` 时，钩子会自动同步到 `~/.agents/skills`。宿主共用这个目录时会读到相同的技能，其他宿主的接入方式见 [harness-config-sync](../common-skills/harness-config-sync/SKILL.md)。
+
+### 更新 Matt 技能
+
+在 `mason-skills` 根目录按清单的路径优先级定位 fork。先检查 `origin` 属于 `hxy91819/skills`、当前分支是 `main` 且工作区干净。
+
+```bash
+matt="${SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR:-${SKILL_SOURCES_DIR:-..}/mattpocock-skills}"
+git -C "$matt" remote get-url origin
+git -C "$matt" status --short --branch
+```
+
+确认后更新 fork。既有软链直接读取最新内容。路径或技能目录发生变化时重新运行 `apply`，再用 `check` 核对。
+
+```bash
+git -C "$matt" pull --ff-only --no-autostash origin main
+python3 common-skills/skill-manifest-sync/scripts/sync_skill_symlinks.py --mode check
+```
+
+拉取 `mason-skills` 只会同步链接。Matt 原仓库 `mattpocock/skills` 作为 `upstream`，只在明确要同步上游改动时使用。日常从 fork 的 `origin/main` 更新。
 
 ### 开发工作流
 

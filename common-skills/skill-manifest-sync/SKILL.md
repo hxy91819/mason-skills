@@ -52,6 +52,8 @@ POSIX 上，默认清单的同步也检查或安装本仓库放在 PATH 上的�
 
 ## 外部项目来源
 
+Matt 技能优先软链到 `hxy91819/skills` fork 的本地 `mattpocock-skills` 目录。安装或更新时按[跨机配置](../../docs/recommended-global-skills.md#三同步与校验方式)核对 `origin`，从 fork 的 `main` 快进更新。仅检查或同步软链时不拉取仓库。`mattpocock/skills` 只用于明确要求的上游同步。
+
 清单 `sources:` 声明项目名（如 `mattpocock-skills`），条目用 `source: <项目名>` 指向它，绝不写机器绝对路径。外部项目里的 skill 约定位于 `skills/<bucket>/<name>` 且含 `SKILL.md`，脚本自动定位；同名出现在多个 bucket 视为歧义，保守失败。项目根按序解析：
 
 1. `$SKILL_SOURCE_<NAME>_DIR`（项目名大写、`-` 转 `_`，如 `SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR`）

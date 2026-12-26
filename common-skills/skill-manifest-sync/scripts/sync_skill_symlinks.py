@@ -221,6 +221,7 @@ def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
     """对比清单与现状，产出 (kind, name, detail) 列表；check/apply 共用。"""
     sources, entries = load_manifest(manifest)
     roots = resolve_source_roots(sources)
+    source_notes = {source["name"]: source.get("note") for source in sources}
     names = {entry["name"] for entry in entries}
     managed_roots = [r for r in roots.values() if r is not None]
     retired = {
@@ -243,13 +244,15 @@ def plan(root: Path, manifest: Path) -> list[tuple[str, str, str]]:
         note = entry.get("note") or ""
         suffix = f" ({note})" if note else ""
         if project_root is None:
+            # 共享同一来源的技能只提示一次安装位置。
+            hint = source_notes.pop(source_name, None)
             findings.append(
                 (
                     "stale",
                     name,
                     f"source project {source_name!r} not found on this machine "
                     f"(tried ${source_env_var(source_name)}, $SKILL_SOURCES_DIR/{source_name}, "
-                    f"{REPO_ROOT.parent / source_name})",
+                    f"{REPO_ROOT.parent / source_name})" + (f". {hint}" if hint else ""),
                 )
             )
             continue

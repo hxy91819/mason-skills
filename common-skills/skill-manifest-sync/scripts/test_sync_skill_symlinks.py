@@ -47,6 +47,42 @@ class DispatchInstallTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "posix", "POSIX symlinks")
 class SkillInstallTests(unittest.TestCase):
+    def test_missing_source_shows_fork_once_and_links_follow_updates(self):
+        import yaml
+
+        script = Path(__file__).resolve().with_name("sync_skill_symlinks.py")
+        repo = script.parents[3]
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            # Isolate the default sibling lookup from the developer's own Matt checkout.
+            isolated = home / "mason-skills" / script.relative_to(repo)
+            isolated.parent.mkdir(parents=True)
+            isolated.write_bytes(script.read_bytes())
+            data = yaml.safe_load((repo / "config/skill-symlinks.yaml").read_text())
+            data["skills"] = [s for s in data["skills"] if s.get("source") == "mattpocock-skills"]
+            manifest = home / "manifest.yaml"
+            manifest.write_text(yaml.safe_dump(data))
+            root = home / "links"
+            env = {**os.environ, "HOME": str(home), "SKILL_SOURCE_MATTPOCOCK_SKILLS_DIR": "",
+                   "SKILL_SOURCES_DIR": ""}
+            cmd = [sys.executable, str(isolated), "--manifest", str(manifest),
+                   "--skills-dir", str(root), "--mode"]
+            missing = subprocess.run(cmd + ["check"], env=env, capture_output=True, text=True)
+            self.assertEqual(missing.returncode, 1, missing.stderr)
+            self.assertEqual(missing.stdout.count("https://github.com/hxy91819/skills.git"), 1)
+            fork = home / "mattpocock-skills"
+            self.assertFalse(fork.exists())
+            for skill in data["skills"]:
+                folder = fork / "skills/engineering" / skill["name"]
+                folder.mkdir(parents=True)
+                (folder / "SKILL.md").write_text("initial")
+            subprocess.run(cmd + ["apply"], env=env, capture_output=True, check=True)
+            setup = "setup-matt-pocock-skills"
+            (fork / "skills/engineering" / setup / "SKILL.md").write_text("updated")
+            self.assertTrue((root / setup).is_symlink())
+            self.assertEqual((root / setup / "SKILL.md").read_text(), "updated")
+            subprocess.run(cmd + ["check"], env=env, capture_output=True, check=True)
+
     def test_register_and_sync_both_local_skill_directories(self):
         script = Path(__file__).resolve().with_name("sync_skill_symlinks.py")
         repo = script.parents[3]

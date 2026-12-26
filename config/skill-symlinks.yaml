@@ -16,6 +16,7 @@ sources:
 - name: anthropics-skills
   note: prompt-audit 的上游文档依赖；只声明项目位置，不注册软链
 - name: mattpocock-skills
+  note: 优先克隆或更新 https://github.com/hxy91819/skills.git 的 main 分支到 mattpocock-skills，再按清单建立软链
   retired:
   - code-review
   - implement
@@ -138,7 +139,7 @@ skills:
   note: 手动启动的保持行为重构：影响面、旧版基线与独立验收
 - name: setup-matt-pocock-skills
   source: mattpocock-skills
-  note: 该仓库工程技能的一次性初始配置
+  note: 项目阶段与兼容性引导、工单系统、分诊标签和领域文档初始化
 - name: single-host-deploy
   note: 手动单机 Compose + Ansible 部署：发布、回滚、备份与首次切换
 - name: skill-diff
