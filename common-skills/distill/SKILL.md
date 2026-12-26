@@ -1,206 +1,52 @@
 ---
 name: distill
-description: 复盘 (retrospective) of the current conversation as a harness and project-knowledge review, with an explicit audit of repository Skills and AGENTS.md instructions, then prune or strengthen the surfaces that shape future human and agent work. Use only when a user explicitly invokes $distill after substantial agent work, debugging, retries, user corrections, or skill execution.
+description: 手动复盘当前或用户指定的会话，提炼领域知识与架构取舍，识别未确认的决策和有证据的流程改进。
 disable-model-invocation: true
 triggers:
   - user
 ---
 
-# Distill Session Evidence into the Harness and Project Knowledge
+# 从会话中提炼项目知识
 
-Turn session evidence into the smallest verified changes that make future work more
-reliable. The **harness** is everything that shapes an agent's run: intent and specs, the
-applicable `AGENTS.md` chain, repository Skills and their invocation metadata, tools and
-scripts, environment and permissions, and verification. **Project knowledge** is the
-durable documentation and decision rationale that give humans and agents an accurate
-global view of the project.
+**换一个没看过这次对话的人，读完仓库后，仍可能在哪个具体判断上出错？** 顺利交付也可能留下重要知识，反复报错也可能没有值得沉淀的内容。
 
-Run the four phases in order. Phase 3 is the single approval gate: the user's confirmation
-of the candidate set authorizes its smallest in-scope edits. Ask again only for a
-materially different target, an external repository, or a destructive change. Finish
-without edits when no candidate survives.
+默认只看当前会话。用户明确指定多个会话时，逐个核对原始请求、纠正、最终决定和工具证据，再按同一项判断合并。前次复盘只是线索。注明缺失的来源，不用推测补齐。一次明确的纠正就可能改变长期约定，先弄清它适用于本次任务、整个项目还是个人偏好。
 
-The evidence is the current conversation and its tool output. Other sessions are out of
-scope; a pattern that spans sessions shows up here when an existing rule or Skill failed to
-prevent it again.
+## 提炼领域知识与架构取舍
 
-## Phase 1: Replay
+沿接手者实际会走的路径，按[知识落点](references/knowledge-sinks.md)核对相关权威说明，包括本次未编辑的文件。围绕会话中的关键判断选用以下问题。
 
-Reconstruct the trajectory and record:
+- **概念与状态**。哪些词容易混淆？重试、取消或部分失败时，哪些对象保留身份，哪些状态独立变化？
+- **责任与信任**。谁决定，谁执行，以谁的记录为准？一个信号能证明什么，还有什么不能推出？
+- **取舍与范围**。为什么排除另一个方案？什么条件改变后要重议？承诺支持、已实现、已部署和已验收之间有何差距？
 
-- The intended outcome and acceptance criteria.
-- Actions, tool feedback, failures, retries, and repeated work.
-- Every explicit user correction, clarification, or rejected assumption, as a **belief
-  delta**: what the agent believed, what the user established, and the intended scope.
-- Every non-obvious gotcha whose root cause and recovery were verified, kept apart from the
-  ordinary error that exposed it.
-- Shortcuts worth making repeatable, and interaction friction (avoidable questions,
-  excessive output).
-- Every repository instruction or Skill that shaped the work: missed or surprising
-  invocation, unclear steps, ignored guidance, and places the user had to compensate.
-- Every durable decision the user made or clarified, with its rationale and constraints.
-- Every material decision the agent introduced, what consequences were disclosed, and
-  whether the user confirmed it.
+用一个具体反例检验解释。例如，作业结束时，资源能否仍在清理，费用能否仍待结算？假想场景只用来提问，答案要有项目证据。现有入口已能答对就跳过，答案准确却难找就只补入口。
 
-Compare the actual path with the shortest reliable one. Classify each signal as a
-**harness gap**, **project-knowledge gap**, **execution defect**, **environment or tool
-defect**, **request ambiguity**, or **one-off**. An agent mistake becomes a harness
-candidate only when the harness could reliably prevent, expose, or shorten it.
+## 找出未经确认的重要决策
 
-Done when every material detour, correction, shortcut, and decision in scope has traceable
-evidence.
+回看代理自行引入的产品行为、兼容负担、外部依赖、信任边界和持续成本。对照用户确认的目标、已批准的契约和当前实现，分清谁做了选择、用户是否了解后果。代码已合并或测试通过都不能代替用户的决定。
 
-## Phase 2: Audit and route
+仍需取舍时，说清实际影响、可行的更简单方案和维持现状的代价。将待定项与已确认的知识分开，纠正依赖该假设的完成声明。
 
-Audit two lanes before proposing additions: the harness (always including the `AGENTS.md`
-chain and the repository's Skills) and the project documentation touched by the session.
-A lane may produce no candidate only after its sources of truth were inspected. Give every
-existing rule or document in scope one state:
+## 有证据时消除重复劳动
 
-| State | Action |
-|---|---|
-| Stale | Delete it or update the source of truth. |
-| Duplicate | Merge into one authoritative location. |
-| Conflicting | Resolve to one meaning and location; ask if intent is ambiguous. |
-| Superseded | Remove prose replaced by equivalent enforcement; keep useful rationale. |
-| Misplaced | Move to the narrowest effective scope; broader sources point, not restate. |
-| Live | Keep. |
+核对目标分支、在途变更与最新验证结果，排除已经解决的问题。仍影响用户的故障要单独指出。一次任务内的多次重试只算一个样本，高影响的单次失误也值得处理。
 
-Resolve conflicts by: the user's current explicit intent, then approved specs and
-contracts, then implementation, tests, and config as evidence of current (not intended)
-behavior. Never silently pick between unresolved rules.
+- 重复执行同一操作或昂贵查询时，先找可复用的命令、工具或脚本。区分资料缺失、入口难找和权限不足。
+- 能机械判断的错误，先查现有检查是否有效、是否真的触发。优先接通已有检查，缺失时选择维护成本最低的自动检查，验证可观察的行为。
 
-### Evidence weight
+## 按需精简工作环境
 
-Judge **authority** (is it intended truth?), **scope** (task, repository, team, user
-preference, or general practice), **recurrence** (expected repeat cost in future tasks), and
-**impact** separately.
+实现时提供必要的领域约束和导航。已有审查环节时，把依赖上下文判断的工程规范放到审查者会读的位置。自动检查已覆盖的事实只留下必要的理由和入口。
 
-- One explicit user correction can justify a candidate when its scope is clear and durable.
-  A behavioral reversal without an explicit statement is a hypothesis.
-- Keep task-local instructions out of repository rules, and personal preferences out of
-  project truth; route preferences to user-scoped context when available.
-- Agent-inferred gotchas need independent verification. Recurrence raises value, never
-  truth. Retries inside one task count once.
-- A verified, high-impact one-off may justify a candidate. A mistake made while an
-  existing rule or Skill already covered it is the strongest signal that the rule is wrong,
-  unreachable, or too weak.
+用户要求审计，或发生误触发、漏触发、冲突、反复绕行时，再检查相关指令、技能、调用配置和实际执行路径。对照实际行为判断哪些提醒能删，新增常驻指令前指出它会改变哪次判断。删除安全、权限或验证约束前，确认已有等效保障。
 
-### Material decisions
+## 给出建议并落实
 
-A decision is **material** when it changes what the user receives or must operate:
-release composition, installation or offline behavior, compatibility, supported
-environments, security boundaries, external dependencies, or operating cost. Record each
-one as user-confirmed, inherited from an approved source, or agent-proposed. An
-agent-proposed decision stays a hypothesis until the user has seen the choice and its
-consequences in plain language and confirmed it; finished code is not approval. Each
-material decision must be visible in a document its human stakeholders read, not only in
-agent-facing material. If work relies on an unconfirmed decision, propose surfacing it and
-withdraw the affected completion claim.
+用用户的语言直接写出值得保留的结论或建议的改动，指出能避免的误判、依据和落点。合并同因项，按影响、证据强度和维护成本排序。没有数量上限，也不凑数。没有值得改的地方就直说。
 
-### Project-knowledge lane
+只问尚需决策的问题。已有授权直接沿用，否则在修改前一次确认候选范围。确认后完成范围内的最小改动，无需逐步请示。目标实质变化、跨仓库写入或破坏性操作另核实授权。
 
-Keep project docs a compact map: concepts, boundaries, architecture, major workflows, and
-the decisions needed to reason about them. Leave cheap lookups to code, tests, schemas, and
-config. Preserve each durable user decision, with its rationale, in one authoritative
-place. For a surviving candidate read [核心知识落点](references/knowledge-sinks.md) and
-route it to the narrowest live source. Simplify in this order: remove conflicting,
-superseded, and duplicate material; correct wrong claims; consolidate; add only what is
-still missing. Prefer a net reduction. Docs describe the project, never the retrospective.
+从正常入口重新回答开头的问题，检查链接、冲突和重复。程序或技能变更按影响验证原场景。区分已验证的结果与尚待观察的效果。项目中只留下长期有用的内容。
 
-### Harness lane
-
-Prune and consolidate before adding. Route each surviving signal to the closest reliable
-layer:
-
-| Signal | Layer |
-|---|---|
-| Unclear intent or acceptance | Spec, contract, or task interface |
-| Missing discovery or judgment guidance | Context pointer, focused doc, or Skill |
-| Repeated operation | Script or common command entry point |
-| Mechanically decidable invariant | Type/schema, behavioral test, lint, or architecture check, run from pre-commit and CI |
-| Environment, access, or consequence risk | Reproducible environment, permission boundary, or approval control |
-| Promising but unverified change | Falsifiable eval with a predicted outcome |
-
-Classify an agent mistake before routing it. A **mechanical** violation (a fixed syntactic
-pattern, a banned API, an import shape, a file-location rule) gets a deterministic check
-in the repository's own linter, pre-commit hook, or CI, whichever is cheapest; build the
-check rather than writing the rule. Prose rules are for **judgement calls** no check can
-replace, and they belong in the coding standards the review stage reads, because the
-reviewer works from a diff while the implementer already carries the heaviest context.
-Read the repository's existing check commands and CI first: a check that exists but is
-unwired or broken is the finding. A repository with no guardrail at all (no pre-commit
-hook and no CI job running its lint, typecheck, or tests) is itself a candidate.
-
-Inventory the repository's Skills (names, descriptions, invocation policy) and deep-read
-every Skill that was invoked, edited, expected to trigger, or overlaps a signal. Check them
-as a system:
-
-- **Coverage**: one clear owner per recurring job; no gaps or overlapping triggers.
-- **Invocation**: names, descriptions, explicit-only markers, and `agents/openai.yaml`
-  agree with intended use.
-- **Reachability**: the right instructions load before the decision they govern.
-- **Usability**: branches, gates, completion criteria, and failure handling run without
-  avoidable questions or workarounds.
-- **Coherence**: instructions, scripts, validators, and host behavior reinforce one
-  workflow.
-- **Effectiveness**: where comparable evidence exists, did the Skill change the path as
-  intended?
-
-Report mechanically demonstrable defects (conflicting policy, a broken pointer, two Skills
-claiming one trigger) even without a session failure. Remove a safety, permission, or
-validation rule only after equivalent protection is shown.
-
-Done when every surviving signal has one action and target layer. Signals solved by the
-same change are one candidate.
-
-## Phase 3: Decide
-
-Rank candidates by safety and correctness impact, recurrence, evidence strength, and
-maintenance cost. Present all surviving candidates, grouped by category (**Harness**,
-**Project knowledge**). There is no numeric limit per message or per session; use readable
-groups when the evidence warrants a longer set. Do not stop at an arbitrary shortlist or
-invent candidates to fill a quota. Recompute the
-frontier after each reply until every candidate is shown and every choice settled.
-Recommend the full surviving set by default. Ask choices in grilling's `Q1` / `Q2` format
-with the recommended answer marked `➡️`; skip questions the evidence already answers.
-
-Write every user-visible sentence in the user's language; keep code, paths, and
-identifiers verbatim. Each candidate gets a title, a problem paragraph, a solution
-paragraph, and one technical blockquote:
-
-```markdown
-你需要决定：<一句话的决定及其后果>。建议：<答案>。
-
-1. **避免把成功的发布误判为失败**
-   问题： 发布工具对同一种成功的报告方式不一致，或者要过一会儿才可见，所以真实的发布可能看起来像失败。
-
-   方案： 把这些预期内的差异当作成功，并对注册表等待有限时间，同时不掩盖真正的失败。
-
-   > Technical detail: 同时接受 npm 11 的数组和 npm 12 的单对象输出，再加有限次的注册表重试；用聚焦测试、typecheck、lint 和真实输出验证。
-
-回复 <最短的确认或排除指令>。
-```
-
-Use `问题：` / `方案：` for Chinese and `Problem:` / `Solution:` for English. Both paragraphs
-use plain words with no paths, commands, or identifiers; the problem paragraph states only
-the problem, the solution paragraph only what will be different and how failure shows.
-Everything technical (files, commands, mechanisms, verification, eval predictions) goes in
-the blockquote, once. Check before sending: with the blockquotes hidden, a reader without
-repository context can still choose.
-
-Edit nothing until the frontier is empty and the user confirms the set. A candidate is not
-ready without a solution paragraph and a check that can run now.
-
-## Phase 4: Apply and prove
-
-Read the target repository's instructions and sources of truth, then make the smallest
-approved changes, preferring to modify or delete existing surfaces over creating new
-ones. Create no retrospective report, learning log, or review ledger in the repository.
-
-Run the fastest relevant check after each change and the broader validation at the end.
-Confirm that conflicts and duplicates are gone, pointers resolve, each decision has one
-home with its approval provenance, changed Skills validate, and unrelated work is
-untouched. Revise or revert a change whose prediction fails.
-
-Report the user-visible outcome first, then files, commands, and results.
+在 BB 中可用 `bb thread log <id> --message <seq> --context 3` 回看指定建议与相邻反馈。会话记录无法自动判定采纳率或后续效果，仍需核对用户决定、实际变更和运行结果。无需另建复盘台账。

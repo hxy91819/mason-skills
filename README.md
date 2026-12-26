@@ -191,7 +191,7 @@ that directory from `PATH`, invoke a command with
 | [article-polish](common-skills/article-polish/) | Article polishing with quick / normal / refined modes. Derivative work based on [baoyu-translate](https://github.com/JimLiu/baoyu-skills/tree/main/skills/baoyu-translate). |
 | [article-workflow](common-skills/article-workflow/) | A phased article optimization workflow with 13 skills — from brief generation through final publication. See [workflow README](common-skills/article-workflow/README.md) for phase order and usage. |
 | [codebase-tidy](common-skills/codebase-tidy/) | Tidies a project after a burst of (often agent-driven) feature work: inventories drift against the architecture intent, locks regressions with boundary-level tests, refactors in small smoke-verified steps, and turns lessons into enforceable repository rules in a separate PR. Explicit invocation only. |
-| [distill](common-skills/distill/) | Reviews one session or a bounded periodic cross-session window for evidence-backed harness and project-knowledge improvements, explicitly auditing repository Skills and AGENTS.md instructions for design and usability problems. |
+| [distill](common-skills/distill/) | Reviews the current or specified sessions for missing domain knowledge, architectural trade-offs, unconfirmed decisions, and opportunities to simplify work. |
 | [doc-diff-html](common-skills/doc-diff-html/) | Renders document or text revision proposals as a Word-style single-file HTML sheet (full original text with inline/block red-green diff, fixed right comment sidebar, markup/final/original modes, and one-click Markdown copy). Explicit invocation only. |
 | [frontend-performance](common-skills/frontend-performance/) | Use `$frontend-performance` to diagnose slow web interactions and verify fixes on the deployed build. Request a code review explicitly with `$frontend-performance 审查`. |
 | [human-review](common-skills/human-review/) | Use `$human-review <PR or MR URL>` for a design-first review that challenges the need and complexity, then checks repository docs, domain ownership, compatibility, test evidence and rollout risk. Changes nothing without confirmation. Explicit invocation only. |
@@ -251,20 +251,15 @@ The `article-workflow-skill-maker` is a meta skill for turning a manually execut
 
 ### distill
 
-Replays the current session as a harness and project-knowledge retrospective. It treats
-explicit user corrections as high-authority belief changes, separates their intended scope
-from recurrence and impact, and ignores ordinary errors unless investigation produced a
-verified reusable conclusion. It reviews only the session it runs in: a pattern that spans
-sessions surfaces when an existing rule or Skill failed to prevent it again.
+Invoke `$distill` to review the current session, or specify the sessions to compare.
+It asks what a future contributor could still misunderstand after reading the repository.
+It checks the relevant sources, preserves the reasons behind domain and architecture
+decisions, and flags consequential choices that still need the user's approval.
 
-Before adding guidance, it explicitly audits the applicable `AGENTS.md` chain and the
-repository's Skill catalog as harness surfaces. It checks ownership and coverage,
-invocation policy, reachability, usability, coherence, and observed effectiveness, while
-also pruning stale, duplicate, conflicting, or misplaced rules and project documentation.
-It creates no learning ledger or recurring report, and routes only the confirmed durable
-result to its authoritative source. It presents up to eight changes or questions per
-message as a category-based frontier, with no total cap on candidates or rounds, then
-applies the confirmed set behind one approval gate.
+When the work reveals friction, it looks for reusable tools, missing checks, or guidance
+that can be simplified. It audits instructions and skills on request or when the evidence
+points to a problem. There is no candidate quota. One confirmation covers the selected
+changes, and an existing authorization still applies.
 
 ### large-task-planning
 

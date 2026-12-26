@@ -34,7 +34,7 @@ user 级 prompt 正文不在此清单范围内：由 [`config/user-agents.md`](.
 | 序号 | 技能名称 | 用途说明 | 默认触发机制 |
 |:---:|---|---|---|
 | 1 | `anti-ai-slop` | 检查刚改的 diff 或 commit 里的 AI slop 并改到干净 | 显式调用 (`$anti-ai-slop`) |
-| 2 | `distill` | 复盘当前会话，蒸馏可沉淀的规则与经验 | 显式调用 (`$distill`) |
+| 2 | `distill` | 复盘当前或指定会话，提炼领域知识与架构取舍，识别待确认决策和流程改进 | 显式调用 (`$distill`) |
 | 3 | `harness-config-sync` | 跨 Agent 宿主（Codex/Claude/Pi 等）收敛 prompts 与 skills 布局 | 显式调用 (`$harness-config-sync`) |
 | 4 | `large-task-orchestrator` | 用确定性 driver 与按需 Judge 持续推进大型工程计划 | 显式调用 (`$large-task-orchestrator`) |
 | 5 | `large-task-planning` | 大型工程任务的双层规划，并为已启动的执行/方向审查流程提供计划契约 | 允许隐式触发（窄下游），也可显式调用 (`$large-task-planning`) |

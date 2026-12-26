@@ -1,7 +1,7 @@
 interface:
   display_name: "Distill"
-  short_description: "复盘当前会话，重点审计 Skills、AGENTS.md 与项目知识"
-  default_prompt: "Use $distill to review this session, explicitly audit repository Skills and AGENTS.md as harness surfaces, and propose evidence-backed improvements."
+  short_description: "复盘会话，提炼领域知识与架构取舍，识别待确认决策和流程改进"
+  default_prompt: "用 $distill 复盘这次会话，找出接手者容易误判的领域和架构问题、尚未确认的重要取舍，以及有证据的流程改进。"
 
 policy:
   allow_implicit_invocation: false
