@@ -54,28 +54,14 @@ PURPOSES = ("work", "review", "advise")
 ROUTES = (*DIFFICULTIES, ADVISOR_ROUTE)
 ROUTE_KEYS = frozenset((*ROUTES, "default"))
 TITLE_PREFIXES = {"simple": "🟢", "medium": "🟡", "complex": "🔴", "advisor": "🟣"}
-SHAPED_TITLE_PREFIXES = {
-    "circle": {"simple": "🟢", "medium": "🟡", "complex": "🔴", "advisor": "🟣"},
-    "square": {"simple": "🟩", "medium": "🟨", "complex": "🟥", "advisor": "🟪"},
-    "heart": {"simple": "💚", "medium": "💛", "complex": "❤️", "advisor": "💜"},
-    "book": {"simple": "📗", "medium": "📒", "complex": "📕", "advisor": "📔"},
-}
-AGENT_SHAPES = {
-    "codex": "circle",
-    "codexl": "square",
-    "codex-l": "square",
-    "codexb": "heart",
-    "codex-b": "heart",
-    "codexm": "book",
-    "codex-m": "book",
-}
-ALL_TITLE_PREFIXES = tuple(
-    dict.fromkeys(
-        ["[Agent]"]
-        + list(TITLE_PREFIXES.values())
-        + [char for s in SHAPED_TITLE_PREFIXES.values() for char in s.values()]
-    )
+# Legacy shape prefixes are still stripped so copied or redispatched titles do not accumulate duplicate icons.
+LEGACY_TITLE_PREFIXES = (
+    "[Agent]",
+    "🟩", "🟨", "🟥", "🟪",
+    "💚", "💛", "❤️", "💜",
+    "📗", "📒", "📕", "📔",
 )
+ALL_TITLE_PREFIXES = tuple(dict.fromkeys([*TITLE_PREFIXES.values(), *LEGACY_TITLE_PREFIXES]))
 OUTCOME_KEYS = ("spawned", "completed", "failed", "failed_quota", "failed_transient", "failed_other")
 # failed is recorded automatically; the other failed_* values come from legacy manual write-backs and cool the same way.
 FAILED_OUTCOMES = ("failed", "failed_quota", "failed_transient", "failed_other")
@@ -263,7 +249,7 @@ def supports_service_tier(provider, model, tier):
     return True if model_ids is None else tier in model_ids
 
 
-def thread_title(title, task, difficulty, shape="circle"):
+def thread_title(title, task, difficulty):
     text = " ".join((title or "").split()) or " ".join(task.split())
     while True:
         prefix = next((p for p in ALL_TITLE_PREFIXES if text == p or text.startswith(p + " ")), None)
@@ -273,8 +259,7 @@ def thread_title(title, task, difficulty, shape="circle"):
     text = text or "Task"
     if len(text) > 80:
         text = text[:79] + "…"
-    prefix_map = SHAPED_TITLE_PREFIXES.get(shape, TITLE_PREFIXES)
-    prefix_char = prefix_map.get(difficulty, "⚪")
+    prefix_char = TITLE_PREFIXES.get(difficulty, "⚪")
     return prefix_char + " " + text
 
 
@@ -2219,9 +2204,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
         raise DispatchError(f"no candidate in defaults.{route} chain {chain} is usable: {detail}")
     index, alias, provider, model, reasoning, service_tier = choice
     fallbacks = chain[index + 1:]
-    agent_cfg = agents.get(alias) if isinstance(agents.get(alias), dict) else {}
-    shape = agent_cfg.get("shape") or AGENT_SHAPES.get(alias) or AGENT_SHAPES.get(provider) or "circle"
-    title = thread_title(args.title, args.task, args.difficulty, shape=shape)
+    title = thread_title(args.title, args.task, args.difficulty)
     # Parent and child need not share a project: BB's --parent-thread allows a parent in another project, and
     # completion notices still reach it.
     parent = {"id": handoff["parent_thread"]} if handoff else context.get("thread") or {}
@@ -2443,7 +2426,7 @@ def parser():
     p.add_argument("--project", help="project ID; defaults to the environment's project in ID mode and the current project in path mode")
     p.add_argument("--environment", help="existing environment ID or local workspace directory; defaults to the current BB environment")
     p.add_argument("--permission-mode", choices=["accept-edits", "auto", "full"], help="permission override; defaults to the user config, else full")
-    p.add_argument("--title", help="optional title text; a colored shape prefix (circle/square/heart/book) is added by difficulty and account; taken from the task text when omitted")
+    p.add_argument("--title", help="optional title text; a colored circle prefix is added by difficulty or advisor purpose; taken from the task text when omitted")
     p.add_argument("--parent-notifications", choices=PARENT_NOTIFICATION_MODES,
                    help="which child turn results wake the parent: auto every turn; stuck only on failure, when stuck or awaiting "
                         "approval, with everything else told explicitly by the child; off never wakes it automatically. "

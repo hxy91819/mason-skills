@@ -35,8 +35,6 @@ agents:
     # permission_mode: full
     # Optional: hand-edit this switch to control individually whether this account passes --service-tier fast; inherits top-level fast when omitted.
     # fast: true
-    # Optional: title prefix icon shape, supports circle (default), square, heart; when omitted it is mapped automatically from the alias.
-    # shape: circle
     # Optional: concurrency cap for this provider shared across models, difficulties, and dispatch processes; unlimited when omitted.
     # max_concurrency: 1
     # Optional: only the listed models share the cap together; unlisted models are unlimited. Requires max_concurrency too.

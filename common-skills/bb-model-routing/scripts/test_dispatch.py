@@ -697,23 +697,7 @@ environments:
                         self.assertEqual(command[command.index('--title') + 1], prefix + ' ' + expected)
                         self.assertEqual(result['selection']['title'], prefix + ' ' + expected)
 
-    def test_codexm_book_titles_across_difficulties(self):
-        for alias in ('codexm', 'codex-m', 'custom_agent'):
-            for difficulty, prefix in [('simple', '📗'), ('medium', '📒'), ('complex', '📕')]:
-                with self.subTest(alias=alias, difficulty=difficulty):
-                    config = m.yaml.safe_load(self.config.read_text())
-                    config['agents'][alias] = {
-                        'provider': 'primary',
-                        'routes': {difficulty: {'model': 'fast-model', 'reasoning': 'low'}}
-                    }
-                    if alias == 'custom_agent':
-                        config['agents'][alias]['shape'] = 'book'
-                    config['defaults'][difficulty] = alias
-                    self.config.write_text(m.yaml.safe_dump(config))
-                    result = m.dispatch(self.args('--difficulty', difficulty, '--title', '📒 test task', '--dry-run'), self.fake)
-                    self.assertEqual(result['selection']['title'], prefix + ' test task')
-
-    def test_shaped_title_prefixes_by_agent_and_shape(self):
+    def test_circle_title_prefixes_ignore_legacy_account_aliases_and_shape(self):
         config = m.yaml.safe_load(self.config.read_text())
         config['agents']['codexl'] = {
             'provider': 'primary',
@@ -723,6 +707,10 @@ environments:
             'provider': 'primary',
             'routes': {'complex': {'model': 'fast-model', 'reasoning': 'low'}}
         }
+        config['agents']['codexm'] = {
+            'provider': 'primary',
+            'routes': {'advisor': {'model': 'fast-model', 'reasoning': 'low'}}
+        }
         config['agents']['custom_agent'] = {
             'provider': 'primary',
             'shape': 'heart',
@@ -731,16 +719,24 @@ environments:
         config['defaults']['medium'] = 'codexl'
         config['defaults']['complex'] = 'codexb'
         config['defaults']['simple'] = 'custom_agent'
+        config['defaults']['advisor'] = 'codexm'
         self.config.write_text(m.yaml.safe_dump(config))
 
-        res_l = m.dispatch(self.args('--difficulty', 'medium', '--title', 'test task', '--dry-run'), self.fake)
-        self.assertEqual(res_l['selection']['title'], '🟨 test task')
+        res_l = m.dispatch(self.args('--difficulty', 'medium', '--title', '🟨 test task', '--dry-run'), self.fake)
+        self.assertEqual(res_l['selection']['title'], '🟡 test task')
 
-        res_b = m.dispatch(self.args('--difficulty', 'complex', '--title', 'test task', '--dry-run'), self.fake)
-        self.assertEqual(res_b['selection']['title'], '❤️ test task')
+        res_b = m.dispatch(self.args('--difficulty', 'complex', '--title', '❤️ test task', '--dry-run'), self.fake)
+        self.assertEqual(res_b['selection']['title'], '🔴 test task')
 
-        res_custom = m.dispatch(self.args('--difficulty', 'simple', '--title', 'test task', '--dry-run'), self.fake)
-        self.assertEqual(res_custom['selection']['title'], '💚 test task')
+        res_custom = m.dispatch(self.args('--difficulty', 'simple', '--title', '💚 test task', '--dry-run'), self.fake)
+        self.assertEqual(res_custom['selection']['title'], '🟢 test task')
+
+        res_adv = m.dispatch(
+            m.parser().parse_args(['--config', str(self.config), '--ledger', str(self.ledger),
+                                   '--purpose', 'advise', '--title', '📔 advise task', '--task', 'advise', '--dry-run']),
+            self.fake,
+        )
+        self.assertEqual(res_adv['selection']['title'], '🟣 advise task')
 
     def test_spawn_failure_is_not_retried(self):
         def failing(*args):

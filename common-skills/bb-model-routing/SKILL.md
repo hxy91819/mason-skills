@@ -87,7 +87,7 @@ Each dispatch is already an independent BB session; load balancing does not spli
 
 Permissions default to Full Access (`full`) when unspecified, overridable by user configuration or `--permission-mode`; override order is in [Configuration and dispatch](references/dispatch.md). When configuration is missing or validation fails, state the gap; do not silently switch models or escalate permissions.
 
-The script prefixes the dispatch title by difficulty and account: colour represents difficulty (green = simple / yellow = medium / red = complex), shape represents account (circle = main account / square = L account / heart = B account / book = M account); pass `--title` when you need a short title, otherwise it is truncated from the task text.
+The script prefixes the dispatch title with a colored circle by route (`🟢` simple / `🟡` medium / `🔴` complex / `🟣` advisor); pass `--title` when you need a short title, otherwise it is truncated from the task text.
 
 Report thread ID, actual selection, and status from the returned result. A successful dispatch puts the newly created child thread ID in the top-level `thread_id` field; read it with `jq -r .thread_id` instead of scraping the first `thr_` from the output. `--redispatch` returns the newly created thread the same way; `--dry-run` has no `thread_id`. When looking up a thread by title, use substring matching, since titles carry the prefix above. When fallback happens, state the failure reasons along the chain and the actual candidate. Successful creation does not mean the task is done; when the creation result is unclear, query threads first to avoid duplicate dispatch.
 

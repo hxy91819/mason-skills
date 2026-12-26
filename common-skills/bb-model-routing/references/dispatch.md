@@ -123,15 +123,9 @@ Within one spawn attempt, candidate switching covers pre-dispatch validation onl
 
 ## Session titles
 
-The script prefixes titles by `--difficulty` and candidate agent:
-- **Colour represents difficulty**: `simple` is green, `medium` yellow, `complex` red.
-- **Shape represents account**: identified via the agent configuration's `shape` or the default alias mapping:
-  - Circle (default / `codex`): `🟢` / `🟡` / `🔴`
-  - Square (`codexl` / `codex-l` / `shape: square`): `🟩` / `🟨` / `🟥`
-  - Heart (`codexb` / `codex-b` / `shape: heart`): `💚` / `💛` / `❤️`
-  - Book (`codexm` / `codex-m` / `shape: book`): `📗` / `📒` / `📕`
+The script always prefixes titles with a colored circle by route: `🟢` (`simple`), `🟡` (`medium`), `🔴` (`complex`), or `🟣` (`advisor`). Any legacy `agents.<alias>.shape` setting is ignored.
 
-`--title` sets the body; when omitted or whitespace-only, the task text is used. The script collapses whitespace, removes an existing leading old `[Agent]`, difficulty dot, or shape prefix, then adds the prefix for this dispatch's difficulty and account; the body is at most 80 characters (including the ellipsis). The create command always passes `--title`, and `selection.title` returns the title actually submitted. Passing a short title is recommended, to keep task details out of the session list. Later explicit renames can still change the title; existing threads are not renamed automatically.
+`--title` sets the body; when omitted or whitespace-only, the task text is used. The script collapses whitespace, removes an existing leading old `[Agent]`, circle, or legacy shape prefix, then adds the circle prefix for this dispatch's route; the body is at most 80 characters (including the ellipsis). The create command always passes `--title`, and `selection.title` returns the title actually submitted. Passing a short title is recommended, to keep task details out of the session list. Later explicit renames can still change the title; existing threads are not renamed automatically.
 
 ## Automatic same-tier recovery
 
