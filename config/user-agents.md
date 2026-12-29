@@ -4,6 +4,7 @@ alwaysApply: true
 ---
 # Communication
 
+- 默认使用简体中文。
 - In replies to me, briefly describe each problem or change in plain language and include the corresponding PR or MR number in parentheses when available.
 
 # Execution
