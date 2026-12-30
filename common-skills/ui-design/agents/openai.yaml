@@ -1,0 +1,7 @@
+interface:
+  display_name: "UI 设计与体验"
+  short_description: "设计页面和报告，统一字体与间距，接入 lint，审计并改善手机和桌面体验"
+  default_prompt: "用 $ui-design 为这个项目建立 UI 规范，从列表和表单的字体、间距入手，接入现有 lint 与浏览器回归。"
+
+policy:
+  allow_implicit_invocation: false

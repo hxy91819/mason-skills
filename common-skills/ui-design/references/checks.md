@@ -57,4 +57,4 @@ await expectFieldStack(page.getByTestId("contact-panel"), {
 
 从项目入口运行，保留规则名、位置、期望与实测、修正入口。核对覆盖的文件、控件及状态数。向真实匹配的临时样本注入错误，确认目标命令退出非零，修复后归零。检查 CI 调用的确是这条命令，且没有吞掉退出码。警告模式需要额外的失败条件。解析失败、基准不可读或预期样本未命中应明确报错。
 
-维护示例时，在装有 Stylelint、ESLint、`@playwright/test` 和 Chromium 的临时项目根目录放入本技能的 `assets/`、`tests/`，运行 `playwright test tests/checks.spec.mjs`。[自测](../tests/checks.spec.mjs) 验证检查本身，业务页覆盖由项目的实际入口提供。
+维护示例时，在装有 Stylelint、ESLint、`@playwright/test` 和 Chromium 的临时项目根目录放入本技能的 `assets/`、`tests/`，运行 `playwright test tests`。[规则测试](../tests/checks.spec.mjs) 和[报告对比测试](../tests/comparison.spec.mjs) 验证随附示例，业务页覆盖由项目的实际入口提供。

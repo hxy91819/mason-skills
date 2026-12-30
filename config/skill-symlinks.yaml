@@ -37,8 +37,6 @@ skills:
   note: 路由：问哪个 skill 或流程适合当前处境
 - name: ask-oracle
   note: 仅手动触发的独立专家咨询：经 BB Oracle 路由返回技术判断
-- name: auditing-mobile-product-ux
-  note: 移动端产品体验审计：真实浏览器探索并输出截图 HTML 报告
 - name: bb-model-routing
   note: 用户显式调用或已运行流程声明依赖时经 BB 派发；普通任务保留默认 subagent 行为
 - name: bb-steward
@@ -89,8 +87,6 @@ skills:
 - name: improve-codebase-architecture
   source: mattpocock-skills
   note: 扫描架构深化机会并产出 HTML 报告
-- name: improving-mobile-product-ux
-  note: 逐项改善审计问题：手机+桌面前后真实截图对比报告
 - name: large-task-orchestrator
   note: 用宿主原生 subagent 持续编排大型任务
 - name: large-task-planning
@@ -120,8 +116,6 @@ skills:
   note: 用一次性原型回答设计问题
 - name: prototype-alignment-review
   note: 手动原型对齐审查，逐维度比对原型与正式页面的功能设计，产出可派发差异清单
-- name: reader-led-design
-  note: 以读者任务设计页面与文件
 - name: readiness-fix
   note: 根据本地 readiness 报告修复失败信号
 - name: readiness-report
@@ -168,6 +162,8 @@ skills:
 - name: triage
   source: mattpocock-skills
   note: 按角色状态机分诊 issue 与外部 PR
+- name: ui-design
+  note: 手动设计页面与报告、统一项目 UI 规范和 lint、审计并改善移动端与桌面体验
 - name: use-worktree
   note: 在隔离 worktree 中完成任务
 - name: wait-what

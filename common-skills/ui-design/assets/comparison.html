@@ -1,0 +1,32 @@
+<!-- 每组前后图复用一个 figure。样式放在页首，脚本放在所有图之后。 -->
+<style>
+  .cmp { margin: 1rem 0; max-width: 100%; }
+  .cmp-controls { display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; }
+  .cmp-slider { flex: 1; min-width: 0; height: 36px; margin: 0; accent-color: #be185d; cursor: pointer; }
+  .cmp-wipe { position: relative; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 8px; }
+  .cmp-wipe img { display: block; width: 100%; height: auto; }
+  .cmp-before { clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0); }
+  .cmp-after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--split, 50%)); }
+  .cmp-wipe::after { content: ""; position: absolute; inset: 0 auto 0 var(--split, 50%); width: 2px; background: #be185d; }
+</style>
+
+<figure class="cmp">
+  <div class="cmp-controls" dir="ltr">
+    <span>修改前</span>
+    <input class="cmp-slider" type="range" min="0" max="100" value="50" aria-label="修改前画面所占百分比">
+    <span>修改后</span>
+  </div>
+  <div class="cmp-wipe">
+    <img class="cmp-before" src="before.png" alt="修改前的表单">
+    <img class="cmp-after" src="after.png" alt="修改后的表单">
+  </div>
+  <figcaption>表单 · 393 × 852 · 拖动滑块或使用方向键对比</figcaption>
+</figure>
+
+<script>
+  for (const slider of document.querySelectorAll(".cmp-slider")) {
+    const update = () => slider.closest(".cmp").style.setProperty("--split", slider.value + "%");
+    slider.addEventListener("input", update);
+    update();
+  }
+</script>
