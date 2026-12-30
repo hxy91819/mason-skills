@@ -3,9 +3,11 @@ name: review-code
 description: 手动调用 $review-code，对照方案审查实现完整性和全局一致性，重构或迁移时比对前后差异。
 disable-model-invocation: true
 triggers: [user]
-# 用 bb thread show <线程ID> 回看审查，用 bb-dispatch --history-summary 查看派发统计。派发记录不含逐条意见的采纳情况。
 ---
-使用 `$bb-model-routing` 派发 `simple` 审查。第一路、第二路必选，涉及重构或迁移时加派第三路。
+使用 `$bb-model-routing` 派发只读审查。第一路、第二路必选，涉及重构或迁移时加派第三路。
+
+- 第一路（extra）用 `--purpose work --difficulty medium`，因为 review 通道固定为 simple。任务权限仍限只读审查。
+- 第二路（missing）、第三路（migration）用 `--purpose review --review-of <交付ID> --difficulty simple`。
 
 首次派发和补派时，每一路的 `--task` 按以下顺序拼接，只有任务上下文由主 Agent 编写：
 
@@ -21,7 +23,7 @@ triggers: [user]
 
 **第一路：从实现查多做**
 
-> 从 diff 反查方案，找出为约定范围外的需求新增的功能、业务规则或复杂度。只报「多做｜条款｜定位｜额外实现了什么」。
+> 从 diff 反查方案和实际调用链，找出可删除或简化且不影响需求和已有行为的实现。重点检查针对不可达场景、已有机制保证的情况、未经证实的假想风险而新增的防御性代码及其衍生复杂度。末栏写明不必要的依据，不能仅因方案未提及就判定多做。不报告普通 Bug。只报「多做｜条款｜定位｜额外实现了什么」。
 
 **第二路：从方案查漏做**
 
@@ -33,8 +35,18 @@ triggers: [user]
 
 ---
 
-主 Agent 按「通用要求」复核、去重，只汇总已核实的偏差。
+主 Agent 结合原始需求、用户后续决策、实际调用链和实现时的取舍独立复核。审查者的结论和自己当初的选择都不能代替证据。依据不足时主动核实，保留有争议的防护时说明它覆盖的真实场景。逐条记录后去重，只汇总已核实的偏差。
 
 建议以落实方案所需的最小改动为限。涉及决策的事项需用户逐项确认后再修改。
 
 每次调用只审查一轮，汇报后结束。用户确认修改不代表授权再次审查。
+
+**反馈记录**
+
+以本 Skill 目录为基准调用 `scripts/review-feedback`。只记脱敏意见和简短依据，不写源码、密钥、完整对话或推理过程。记录失败只警告，不影响审查结论。
+
+1. 每路返回后用 `scripts/review-feedback record <审查线程ID> <extra|missing|migration>`，标准输入为按原顺序排列的 JSON 数组。每条填 `["原始意见","accept 或 reject 或 pending","主 Agent 判断依据"]`。包括放弃、重复和未展示的意见；明确无偏差传 `[]`，失败或未完成不记为无偏差。
+2. 自主采纳或放弃用 accept 或 reject。需用户裁定时保留自己的建议并加第四项 `"ask"`，尚无倾向用 pending。例：`[["多做｜2｜a.go:8｜上游已保证非空","accept","是否保留兼容入口需确认","ask"]]`。保存返回的 `线程ID:序号`，在征求决策时对应列出。用户明确裁定后执行 `scripts/review-feedback decide <ID> <accept|reject> "简短原因"`，未说明理由就写“未说明”，不推断。无需为统计额外提问。
+3. `scripts/review-feedback summary [--days 30]` 按路线、审查模型和 Skill 摘要统计。user_reversals 表示用户裁定与主 Agent 明确建议相反的条数。已决至少 10 条且采纳低于 20% 时标记复查，采纳率不代表准确率。用 `bb thread log <线程ID>` 回看原审查。
+
+本机 `~/.local/share/review-code/feedback.jsonl` 由脚本维护。首次记录从派发账本固定审查模型、Provider、难度和项目，主模型取当时 BB 父线程配置。重记同一线程须保留意见顺序及原文，用户裁定优先。超过 90 天的明细在下次写入时仅保留分组计数，无法再改判。
