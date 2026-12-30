@@ -83,6 +83,7 @@ common-skills/
 ├── agent-rules-govern/        # Rule inventory, executable checks and context evaluation
 ├── agent-rules-review/        # Adversarial review of rule migrations
 ├── skill-diff/                # Annotated side-by-side Skill and prompt changes ($skill-diff)
+├── ui-consistency/            # Project UI rules, lint and browser checks ($ui-consistency)
 ├── test-audit/                # Test authoring gate and proof audit ($test-audit, adapted from OpenClaw)
 │   ├── SKILL.md
 │   ├── CAMPAIGN.md
@@ -204,6 +205,7 @@ that directory from `PATH`, invoke a command with
 | [prototype-alignment-review](common-skills/prototype-alignment-review/) | 手动调用 `$prototype-alignment-review`，按十个固定维度（输入方式、候选来源、默认值、校验、条件显示、动作后导向、列表、空状态、可见范围、错误定位）逐页比对已确认原型与正式实现，按使用情境分级，产出带两边行号与并排截图的可派发差异清单；只产清单不改代码。 |
 | [ppt-visual-review](common-skills/ppt-visual-review/) | Layout-focused slide review: arrows, whitespace, same-type consistency, global font/color, alignment and CJK typography checks. Dispatches a simple-difficulty reviewer thread via bb-model-routing, then loops review → fix → re-review until clean, then delivers a whole-deck before/after HTML report. Explicit invocation only; honors read-only requests. |
 | [reader-led-design](common-skills/reader-led-design/) | 以读者任务设计页面与文件，保留构图、视觉系统、自检与品牌技能参考；项目指定 token 与主题来源。 |
+| [ui-consistency](common-skills/ui-consistency/SKILL.md) | 手动调用 `$ui-consistency`，从同类页面的字体、间距和控件差异提炼项目规范，接入共用组件、lint 与浏览器回归。附设计规范模板和可运行示例。 |
 | [review-html-report](common-skills/review-html-report/) | Renders existing review records as a self-contained HTML report as collapsible finding cards, each with one before/after comparison. Shared output for PPT and spec-leak reviews; does not start a review. |
 | [secure-release](common-skills/secure-release/) | Integrates fail-closed release pipelines using a versioned CI kit; npm is the first implemented adapter. |
 | [agent-rules-govern](common-skills/agent-rules-govern/) | 显式调用 `$agent-rules-govern`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。 |

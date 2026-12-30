@@ -1,0 +1,7 @@
+interface:
+  display_name: "UI 一致性规范"
+  short_description: "从实际页面提炼字体与间距规范，用共用组件、lint 和浏览器回归防止偏差"
+  default_prompt: "用 $ui-consistency 为当前项目建立 UI 一致性规范，先处理同类文字和面板间距，再接入适合本项目的 lint 与浏览器检查。"
+
+policy:
+  allow_implicit_invocation: false
