@@ -1,7 +1,7 @@
 interface:
   display_name: "UI 设计与体验"
   short_description: "建立 UI 规范，提炼共用组件，接入 lint 与浏览器回归，也可设计页面和改善多端体验"
-  default_prompt: "用 $ui-design 从列表和表单入手，统一项目字体与间距，审计并提炼共用组件，接入现有 lint 和浏览器回归。"
+  default_prompt: "用 $ui-design 带我从两个常用页面入手，解释哪里不一致，统一组件并留下可复跑的检查。"
 
 policy:
   allow_implicit_invocation: false
