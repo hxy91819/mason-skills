@@ -31,6 +31,11 @@ export default {
     {
       files: ["src/pages/**/*.css"],
       rules: {
+        // 示例项目把 ui-internal- 留给组件私有类。按项目命名约定替换或省略。
+        "selector-class-pattern": [
+          "^(?!ui-internal-)",
+          { message: "页面请通过公开变体调整组件，避免依赖组件内部类名。" },
+        ],
         "declaration-property-value-allowed-list": allowed,
         "property-disallowed-list": [...spacing, ...Object.values(typography).flat()],
       },

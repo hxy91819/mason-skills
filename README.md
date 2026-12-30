@@ -83,7 +83,7 @@ common-skills/
 ├── agent-rules-govern/        # Rule inventory, executable checks and context evaluation
 ├── agent-rules-review/        # Adversarial review of rule migrations
 ├── skill-diff/                # Annotated side-by-side Skill and prompt changes ($skill-diff)
-├── ui-design/                 # Page design, UI standards, lint and browser UX reviews ($ui-design)
+├── ui-design/                 # UI standards, shared components, lint and browser UX reviews ($ui-design)
 ├── test-audit/                # Test authoring gate and proof audit ($test-audit, adapted from OpenClaw)
 │   ├── SKILL.md
 │   ├── CAMPAIGN.md
@@ -204,7 +204,7 @@ that directory from `PATH`, invoke a command with
 | [open-source-fork-maintenance](common-skills/open-source-fork-maintenance/) | Shared fork maintenance: independent feature/fix branches on the stable tag, `.fork/branches`, and a rerere-backed merge aggregate. Explicit invocation only; projects keep their own copy of the rules and script. |
 | [prototype-alignment-review](common-skills/prototype-alignment-review/) | 手动调用 `$prototype-alignment-review`，按十个固定维度（输入方式、候选来源、默认值、校验、条件显示、动作后导向、列表、空状态、可见范围、错误定位）逐页比对已确认原型与正式实现，按使用情境分级，产出带两边行号与并排截图的可派发差异清单；只产清单不改代码。 |
 | [ppt-visual-review](common-skills/ppt-visual-review/) | Layout-focused slide review: arrows, whitespace, same-type consistency, global font/color, alignment and CJK typography checks. Dispatches a simple-difficulty reviewer thread via bb-model-routing, then loops review → fix → re-review until clean, then delivers a whole-deck before/after HTML report. Explicit invocation only; honors read-only requests. |
-| [ui-design](common-skills/ui-design/SKILL.md) | 手动调用 `$ui-design` 并说明目标。可设计页面、原型与报告，整理品牌规则，统一项目字体与间距并接入 lint，或审计和修复手机、桌面体验。附[规范模板](common-skills/ui-design/assets/DESIGN.md)、[自动检查示例](common-skills/ui-design/references/checks.md)与[截图对比模板](common-skills/ui-design/assets/comparison.html)。 |
+| [ui-design](common-skills/ui-design/SKILL.md) | 手动调用 `$ui-design` 建立仓库的 UI 规范，统一字体与间距，[审计并提炼共用组件](common-skills/ui-design/references/components.md)，接入 lint 和浏览器回归。也可设计页面、原型与报告，整理品牌规则或改善多端体验。附[规范模板](common-skills/ui-design/assets/DESIGN.md)、[自动检查示例](common-skills/ui-design/references/checks.md)与[截图对比模板](common-skills/ui-design/assets/comparison.html)。 |
 | [review-html-report](common-skills/review-html-report/) | Renders existing review records as a self-contained HTML report as collapsible finding cards, each with one before/after comparison. Shared output for PPT and spec-leak reviews; does not start a review. |
 | [secure-release](common-skills/secure-release/) | Integrates fail-closed release pipelines using a versioned CI kit; npm is the first implemented adapter. |
 | [agent-rules-govern](common-skills/agent-rules-govern/) | 显式调用 `$agent-rules-govern`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。 |

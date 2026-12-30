@@ -163,7 +163,7 @@ skills:
   source: mattpocock-skills
   note: 按角色状态机分诊 issue 与外部 PR
 - name: ui-design
-  note: 手动设计页面与报告、统一项目 UI 规范和 lint、审计并改善移动端与桌面体验
+  note: 手动建立 UI 规范、提炼共用组件并接入 lint 与浏览器回归，支持页面设计与多端体验审计
 - name: use-worktree
   note: 在隔离 worktree 中完成任务
 - name: wait-what
