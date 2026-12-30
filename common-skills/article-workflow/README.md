@@ -1,6 +1,6 @@
 # Article Workflow
 
-A phased article optimization workflow. Each skill handles one phase — from brief generation through final publication. Skills are designed to be used in sequence, but each can also be invoked independently.
+One manual skill covers the workflow from editorial brief to channel drafts. Each phase can run independently.
 
 ## Workflow overview
 
@@ -56,15 +56,7 @@ Phase 8    publish                  Sync final draft to publishing channels
 
 ## How to use
 
-### Invoke a single phase
-
-Each phase is an explicit-only workflow Skill. On Codex, Pi, and OpenCode invoke it with
-`$skill-name` (for example `$article-workflow-section-review`); on Kimi use
-`/skill:skill-name`. The `description` field lists each Skill's trigger phrases:
-
-```
-$article-workflow-section-review
-```
+Invoke `$article-workflow section-review` or `$article-workflow 1` for a section review. See the [phase table](SKILL.md) for the complete list, including `skill-maker` for adding a phase.
 
 ### Run the full workflow
 
@@ -79,28 +71,6 @@ Not every phase is required. For example:
 - If you don't need AI editing assistance, skip Phase 3.5.
 - If you don't need illustrations, skip Phase 4.6.
 
-### Create a new phase skill
-
-Use `skill-maker` to turn a manually executed phase into a reusable workflow skill.
-
-## Skills
-
-| Phase | Skill | Directory | Purpose |
-|-------|-------|-----------|---------|
-| 0 | `article-workflow-brief` | `brief/` | Generate an editorial brief |
-| 0.5 | `article-workflow-clean-sources` | `clean-sources/` | Clean oral draft transcription errors |
-| 1 | `article-workflow-section-review` | `section-review/` | Section-by-section narrative review |
-| 2 | `article-workflow-evidence-pool` | `evidence-pool/` | Fact-checking and material pool |
-| 3.5 | `article-workflow-ai-edit-pass` | `ai-edit-pass/` | AI-assisted editing based on confirmed decisions |
-| 4 | `article-workflow-global-review` | `global-review/` | Whole-article coherence review |
-| 4.5 | `article-workflow-main-draft` | `main-draft/` | Integrate sections into a continuous draft |
-| 4.6 | `article-workflow-visual-plan` | `visual-plan/` | Illustration and visual aid planning |
-| 5.0 | `article-workflow-style-bible` | `style-bible/` | Extract a style bible from the main draft |
-| 5 | `article-workflow-polish` | `polish/` | Multi-round polishing |
-| 6 | `article-workflow-final-review` | `final-review/` | Final review and reader testing |
-| 8 | `article-workflow-publish` | `publish/` | Sync final draft to publishing channels |
-| — | `article-workflow-skill-maker` | `skill-maker/` | Meta skill: create new workflow phases |
-
 ## Installation
 
 Copy the entire `article-workflow/` directory into your skills location:
@@ -108,8 +78,7 @@ Copy the entire `article-workflow/` directory into your skills location:
 - **Personal** — `~/.cursor/skills/article-workflow/`
 - **Project** — `.cursor/skills/article-workflow/`
 
-Each subdirectory contains its own `SKILL.md` and can be discovered by the host; the
-phase Skills remain explicit-only and run only after their `$skill-name` invocation.
+The single manual entry point loads the selected phase from `references/`.
 
 ## License
 

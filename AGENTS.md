@@ -35,7 +35,7 @@ Some skills contain content clearly unsuitable for open source, such as internal
 
 ## Observable design for complex Skills
 
-When creating or heavily changing a hard-to-observe skill, build in observable design per this repository's standard. A skill is hard to observe when it calls external engines/subprocesses, runs long with internal retry/fallback state transitions, produces advisory output that depends on human rulings, or fails in ways that are hard to locate afterwards. Reference implementations: `droid-config`'s `scripts/droid_config_audit.py` and `autoreview`'s review history (`--history-summary`).
+When creating or heavily changing a hard-to-observe skill, build in observable design per this repository's standard. A skill is hard to observe when it calls external engines/subprocesses, runs long with internal retry/fallback state transitions, produces advisory output that depends on human rulings, or fails in ways that are hard to locate afterwards. Reference implementations: `archive/droid-config/scripts/droid_config_audit.py` and the dispatch history in `common-skills/bb-model-routing/` (`bb-dispatch --history-summary`).
 
 Standard components (six items, all present in the two verified reference implementations). Exception: when an external system already persists equivalent facts (such as BB thread records), a separate ledger may be skipped, but SKILL.md must state which command to review them with and the remaining gaps:
 

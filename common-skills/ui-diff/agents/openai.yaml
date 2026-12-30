@@ -1,0 +1,6 @@
+interface:
+  display_name: "UI Diff"
+  short_description: "对比界面截图和文案，生成可交互的 HTML 差异报告"
+  default_prompt: "Use $ui-diff to compare UI screenshots and text, capture requested evidence and render review findings as a self-contained HTML report."
+policy:
+  allow_implicit_invocation: true

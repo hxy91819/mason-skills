@@ -1,0 +1,7 @@
+interface:
+  display_name: "长文编辑工作流"
+  short_description: "按阶段从口述材料整理到编辑、终审和渠道草稿同步"
+  default_prompt: "用 $article-workflow 根据我指定的阶段或目标产物处理文章。"
+
+policy:
+  allow_implicit_invocation: false

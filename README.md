@@ -19,36 +19,10 @@ common-skills/
 ├── article-polish/
 │   └── SKILL.md
 ├── article-workflow/
-│   ├── README.md
-│   ├── brief/
-│   │   └── SKILL.md
-│   ├── clean-sources/
-│   │   └── SKILL.md
-│   ├── section-review/
-│   │   └── SKILL.md
-│   ├── evidence-pool/
-│   │   └── SKILL.md
-│   ├── ai-edit-pass/
-│   │   └── SKILL.md
-│   ├── global-review/
-│   │   └── SKILL.md
-│   ├── main-draft/
-│   │   └── SKILL.md
-│   ├── visual-plan/
-│   │   └── SKILL.md
-│   ├── style-bible/
-│   │   └── SKILL.md
-│   ├── polish/
-│   │   └── SKILL.md
-│   ├── final-review/
-│   │   └── SKILL.md
-│   ├── publish/
-│   │   └── SKILL.md
-│   └── skill-maker/
-│       └── SKILL.md
-├── codebase-tidy/              # Post-burst architecture tidy ($codebase-tidy)
 │   ├── SKILL.md
-│   └── agents/
+│   └── references/            # Individual editing phases
+├── ui-diff/                   # Screenshot and text comparisons
+│   └── SKILL.md
 ├── distill/
 │   └── SKILL.md
 ├── doc-diff-html/              # Word-style single-file HTML document diff with sidebar comments ($doc-diff-html)
@@ -102,6 +76,12 @@ common-skills/
 
 ```
 archive/
+├── autoreview/
+├── droid-config/
+├── readiness-fix/
+├── readiness-report/
+├── steward-sync/
+├── what-changed/
 └── mermaid-lint/              # archived; not globally linked
     ├── SKILL.md
     ├── validate-mermaid.py
@@ -132,7 +112,7 @@ missing, and file-level prompt links are created with `mklink` (admin or Develop
    - **Project** — `.cursor/skills/<skill-name>/` (shared with the repository)
 3. Cursor discovers skills automatically from the `SKILL.md` frontmatter.
 
-For the `article-workflow` group, copy the entire directory:
+For `article-workflow`, copy the entire directory:
 ```
 ~/.cursor/skills/article-workflow/
 ```
@@ -190,29 +170,27 @@ that directory from `PATH`, invoke a command with
 | [anti-ai-slop](common-skills/anti-ai-slop/) | Reviews the current diff or latest commit for AI slop in code and docs, then deletes it. |
 | [ask-oracle](common-skills/ask-oracle/) | Investigates a focused high-impact question, dispatches the configured BB Oracle, and returns its independent technical judgment. |
 | [article-polish](common-skills/article-polish/) | Article polishing with quick / normal / refined modes. Derivative work based on [baoyu-translate](https://github.com/JimLiu/baoyu-skills/tree/main/skills/baoyu-translate). |
-| [article-workflow](common-skills/article-workflow/) | A phased article optimization workflow with 13 skills — from brief generation through final publication. See [workflow README](common-skills/article-workflow/README.md) for phase order and usage. |
-| [codebase-tidy](common-skills/codebase-tidy/) | Tidies a project after a burst of (often agent-driven) feature work: inventories drift against the architecture intent, locks regressions with boundary-level tests, refactors in small smoke-verified steps, and turns lessons into enforceable repository rules in a separate PR. Explicit invocation only. |
+| [article-workflow](common-skills/article-workflow/) | One manual entry point for article editing from brief to channel drafts. See [workflow README](common-skills/article-workflow/README.md) for phase order and usage. |
+| [safe-refactor](common-skills/safe-refactor/) | Review or implement a behavior-preserving refactor. Use `$safe-refactor tidy` for a full cleanup after a burst of feature work, including regression checks and integration smoke tests. |
 | [distill](common-skills/distill/) | Reviews the current or specified sessions for missing domain knowledge, architectural trade-offs, unconfirmed decisions, and opportunities to simplify work. |
 | [doc-diff-html](common-skills/doc-diff-html/) | Renders document or text revision proposals as a Word-style single-file HTML sheet (full original text with inline/block red-green diff, fixed right comment sidebar, markup/final/original modes, and one-click Markdown copy). Explicit invocation only. |
 | [frontend-performance](common-skills/frontend-performance/) | Use `$frontend-performance` to diagnose slow web interactions and verify fixes on the deployed build. Request a code review explicitly with `$frontend-performance 审查`. |
 | [human-review](common-skills/human-review/) | Use `$human-review <PR or MR URL>` for a design-first review that challenges the need and complexity, then checks repository docs, domain ownership, compatibility, test evidence and rollout risk. Changes nothing without confirmation. Explicit invocation only. |
 | [large-task-planning](common-skills/large-task-planning/) | Compiles a large engineering goal into reader-friendly SPEC/STATUS views and a JSON execution plan; also supplies its contract and CLI to active orchestration flows. |
 | [large-task-orchestrator](common-skills/large-task-orchestrator/) | 用带 pid 锁的后台确定性 driver 经 BB（`bb-model-routing`）派发 Worker / Validator，并仅在异常时派 Judge 执行计划；按计划隔离状态，支持并行。仅显式调用。 |
-| [readiness-report](common-skills/readiness-report/) | Read-only Agent-Readiness audit with a local JSON report; also supplies evaluation contracts to an active `readiness-fix` flow. |
-| [readiness-fix](common-skills/readiness-fix/) | Fixes failing signals from the latest local readiness report; asks whether to generate a report first when none exists. Adapted from Factory Droid's built-in `/readiness-fix` with remote report access removed. Explicit invocation only. |
 | [open-source-contribution](common-skills/open-source-contribution/) | Open-source contribution hygiene: identity verification, privacy scanning, Git history cleanup, installer hardening, and safe push/PR validation. |
 | [open-source-fork-maintenance](common-skills/open-source-fork-maintenance/) | Shared fork maintenance: independent feature/fix branches on the stable tag, `.fork/branches`, and a rerere-backed merge aggregate. Explicit invocation only; projects keep their own copy of the rules and script. |
 | [prototype-alignment-review](common-skills/prototype-alignment-review/) | 手动调用 `$prototype-alignment-review`，按十个固定维度（输入方式、候选来源、默认值、校验、条件显示、动作后导向、列表、空状态、可见范围、错误定位）逐页比对已确认原型与正式实现，按使用情境分级，产出带两边行号与并排截图的可派发差异清单；只产清单不改代码。 |
 | [ppt-visual-review](common-skills/ppt-visual-review/) | Layout-focused slide review: arrows, whitespace, same-type consistency, global font/color, alignment and CJK typography checks. Dispatches a simple-difficulty reviewer thread via bb-model-routing, then loops review → fix → re-review until clean, then delivers a whole-deck before/after HTML report. Explicit invocation only; honors read-only requests. |
 | [ui-design](common-skills/ui-design/SKILL.md) | 手动调用 `$ui-design` 建立仓库的 UI 规范，统一字体与间距，[审计并提炼共用组件](common-skills/ui-design/references/components.md)，接入 lint 和浏览器回归。也可设计页面、原型与报告，整理品牌规则或改善多端体验。附[规范模板](common-skills/ui-design/assets/DESIGN.md)、[自动检查示例](common-skills/ui-design/references/checks.md)与[截图对比模板](common-skills/ui-design/assets/comparison.html)。 |
-| [review-html-report](common-skills/review-html-report/) | Renders existing review records as a self-contained HTML report as collapsible finding cards, each with one before/after comparison. Shared output for PPT and spec-leak reviews; does not start a review. |
+| [ui-diff](common-skills/ui-diff/) | Captures website screenshots and compares UI changes and text edits in a self-contained HTML report. Shared output for PPT and spec-leak reviews. |
 | [secure-release](common-skills/secure-release/) | Integrates fail-closed release pipelines using a versioned CI kit; npm is the first implemented adapter. |
-| [agent-rules-govern](common-skills/agent-rules-govern/) | 显式调用 `$agent-rules-govern`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。 |
+| [agent-rules-govern](common-skills/agent-rules-govern/) | 显式调用 `$agent-rules-govern`，把可判定的要求迁入代码并按任务评估指令价值，保留必要的决策依据。用 `$agent-rules-govern prompt-audit` 单独审计过时指令。 |
 | [agent-rules-review](common-skills/agent-rules-review/) | 显式调用 `$agent-rules-review`，独立核对规则删减和迁移，找出遗漏的业务约束与自动检查的误判。 |
 | [skill-diff](common-skills/skill-diff/) | 手动调用 `$skill-diff`，按文件顺序对照 Skill 或提示词的多个版本。离线 HTML 标出逐词差异、行号和修改理由，支持切换基线、筛选待讨论项、导出补丁和目标全文。 |
 | [test-audit](common-skills/test-audit/) | Gates new tests and audits existing ones: per-declaration retain/fix/consolidate/delete ledger with evidence, junk-pattern checklist, retention bar, and a whole-subsystem campaign mode. Adapted from [OpenClaw's test-audit](https://github.com/openclaw/openclaw/tree/main/.agents/skills/test-audit) (MIT, Copyright OpenClaw Foundation). Explicit invocation only. |
 | [spec-leak-review](common-skills/spec-leak-review/) | Reviews and fixes leaked production instructions in websites, slides, and text, revalidates changes, and delivers HTML. Explicit invocation only; honors read-only and text-only requests. |
-| [submitting-github-issues-with-images](common-skills/submitting-github-issues-with-images/) | Uploads local screenshots, videos, or diagnostic attachments as GitHub Release Assets, embeds them in issues, PR bodies, or comments, and verifies the published result by reading it back online. Explicit invocation only, with a stated exception for authorized caller workflows. |
+| [submitting-github-issues-with-images](common-skills/submitting-github-issues-with-images/) | Install per project. Uploads local screenshots, videos, or diagnostic attachments as GitHub Release Assets, embeds them in issues, PR bodies, or comments, and verifies the published result by reading it back online. Explicit invocation only, with a stated exception for authorized caller workflows. |
 | [story-direction-review](common-skills/story-direction-review/) | Reviews a completed Story for direction drift, invalidated assumptions, coverage gaps, and necessary plan changes. Explicit invocation only. |
 | [tech-doc-html](common-skills/tech-doc-html/) | Interactive single-file HTML from technical design docs. Original skill design; visual style inspired by [html-effectiveness](https://github.com/ThariqS/html-effectiveness). |
 
@@ -228,27 +206,7 @@ Polishes and improves writing with three modes (quick / normal / refined). Suppo
 
 ### article-workflow
 
-A phased article optimization workflow. Each skill handles one phase — from brief generation through final publication. Skills are designed to be used in sequence, but each can also be invoked independently. See the [workflow README](common-skills/article-workflow/README.md) for details.
-
-**Recommended order:**
-
-| Phase | Skill | Purpose |
-|-------|-------|---------|
-| 0 | `article-workflow-brief` | Generate an editorial brief |
-| 0.5 | `article-workflow-clean-sources` | Clean oral draft transcription errors |
-| 1 | `article-workflow-section-review` | Section-by-section narrative review |
-| 2 | `article-workflow-evidence-pool` | Fact-checking and material pool |
-| 3 | *(Author self-read and direct editing)* | Author directly edits `.article-workflow/00-cleaned-sources/` |
-| 3.5 | `article-workflow-ai-edit-pass` | AI-assisted editing based on confirmed decisions |
-| 4 | `article-workflow-global-review` | Whole-article coherence review |
-| 4.5 | `article-workflow-main-draft` | Integrate sections into a continuous draft |
-| 4.6 | `article-workflow-visual-plan` | Illustration and visual aid planning |
-| 5.0 | `article-workflow-style-bible` | Extract a style bible |
-| 5 | `article-workflow-polish` | Multi-round polishing |
-| 6 | `article-workflow-final-review` | Final review and reader testing |
-| 8 | `article-workflow-publish` | Sync to publishing channels |
-
-The `article-workflow-skill-maker` is a meta skill for turning a manually executed phase into a reusable workflow skill.
+Use `$article-workflow brief` to start an article or select a phase from the [phase table](common-skills/article-workflow/SKILL.md). Each phase reads its own reference and shares the project’s `.article-workflow/` directory.
 
 ### distill
 
@@ -297,25 +255,6 @@ SHA-256 handoff. Kit v1 implements npm packaging, OIDC publication commands,
 and clean-install registry smoke; PyPI, Cargo, Go/GitHub binaries, and
 containers remain explicit adapter design targets rather than claimed support.
 
-### readiness-report
-
-A read-only Agent-Readiness audit ported from Factory Droid's built-in `/readiness-report`
-slash command, with the remote (Factory cloud) reporting removed. It statically inspects
-the repository against a catalog of 85 signals across 12 categories (style & validation,
-build system, testing, documentation, dev environment, observability, security, delivery,
-code health, task discovery, product & experimentation), scores the repo on a 1–5 level,
-and stores the report locally under the XDG cache — never on any remote endpoint.
-
-### readiness-fix
-
-The remediation counterpart ported from Factory Droid's built-in `/readiness-fix`, with
-remote report access removed. It reads the latest **local** readiness report (from
-`readiness-report`), lists the failing signals, and fixes them one at a time: named
-signals are matched by criterion ID, name, or meaning and fixed in sequence; otherwise
-the user picks a category, then a single signal. With no local report it asks whether to
-generate one first or fix directly. Ships `scripts/pick_failing.py` to extract the
-failing signals from the local report (no network access anywhere).
-
 ### story-direction-review
 
 Performs a read-only, big-picture review after a Story is complete. It distinguishes
@@ -349,7 +288,7 @@ Derivative work based on [baoyu-translate](https://github.com/JimLiu/baoyu-skill
 
 ### [article-workflow](common-skills/article-workflow/)
 
-Original skill designs for a phased article optimization workflow. Each skill covers one phase — from brief generation through publication. The visual planning phase references a generic `article-illustrator` skill for prompt construction rules.
+Original phased article workflow with one entry point and on-demand phase instructions.
 
 ### [large-task-planning](common-skills/large-task-planning/)
 

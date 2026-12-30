@@ -93,7 +93,7 @@ node <本技能根目录>/scripts/measure-deck.js --file <deck.html> --out <产�
 - **应改**：悬空箭头、无用途的大块留白、同类元素明显不一致、字体/颜色漂移造成可见的不成体系、近似对齐、标题孤字、承载论点的文字过小或过密。
 - **可选**：不影响理解的细节。像素级差异只在造成可见影响时成立。
 
-按 `$review-html-report` 的数据契约写 `findings.json`（契约由主 Agent 加载该技能后提供；无法获取时按下列字段写）：
+按 `$ui-diff` 的数据契约写 `findings.json`（契约由主 Agent 加载该技能后提供；无法获取时按下列字段写）：
 
 - 顶层：`target`、`title: PPT 版式视觉验收`、`mode`、`evidenceMode: visual`、`pageCount`、`pages`、`findings`、`flagRulings`、`context`（轮次、审查任务 ID、输入哈希、产物路径、调整过的阈值及依据）、`limits`。
 - `pages[]`：`id`、`title`、`before` / `beforeRuler`（r1 plain / ruler 截图）、`review.before`（真实观察）、`review.interaction`；复审轮补 `after` / `afterRuler`（最终轮截图）与 `review.after`。

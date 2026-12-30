@@ -1,0 +1,7 @@
+interface:
+  display_name: "droid-config (archived)"
+  short_description: "已退役，仅保留历史实现供查阅"
+  default_prompt: "This workflow is archived."
+
+policy:
+  allow_implicit_invocation: false

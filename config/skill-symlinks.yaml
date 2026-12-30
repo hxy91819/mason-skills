@@ -25,7 +25,7 @@ sources:
   - to-tickets
 skills:
 - name: agent-rules-govern
-  note: 手动治理 Agent 规则，将可验证的约束迁入代码，精简重复说明
+  note: 手动治理 Agent 规则或审计旧模型遗留指令，将可验证的约束迁入代码，精简重复说明
 - name: agent-rules-review
   note: 手动复核 Agent 规则删减和迁移，检查业务遗漏、漏检与误拦
 - name: anti-ai-slop
@@ -48,8 +48,6 @@ skills:
 - name: codebase-design
   source: mattpocock-skills
   note: 深模块设计的共享词汇与改进时机
-- name: codebase-tidy
-  note: 一波功能后手动整轮整理：锁回归、清理重构、按步 smoke、教训沉淀为规则
 - name: dev-html-preview
   note: 将生成的静态 HTML 发布为带认证和有效期的用户预览链接
 - name: diagnosing-bugs
@@ -109,28 +107,20 @@ skills:
   note: 开工前凭据/权限/依赖轻量探针核查
 - name: project-stage
   note: 声明仓库实验期/线上期，杜绝无消费者的兼容代码
-- name: prompt-audit
-  note: 审计 prompt/skill/tool 描述/agent 配置里为旧模型留下的过时指令，出报告 + 建议 diff（仅手动调用）
 - name: prototype
   source: mattpocock-skills
   note: 用一次性原型回答设计问题
 - name: prototype-alignment-review
   note: 手动原型对齐审查，逐维度比对原型与正式页面的功能设计，产出可派发差异清单
-- name: readiness-fix
-  note: 根据本地 readiness 报告修复失败信号
-- name: readiness-report
-  note: 只读静态代码库 Agent-Readiness 审计与打分报告
 - name: research
   source: mattpocock-skills
   note: 高可信一手来源调研并沉淀 Markdown
 - name: review-code
   note: 手动对照方案审查代码，核对实现完整性和全局一致性
-- name: review-html-report
-  note: 审查结果的共享 HTML 输出：文字对照、真实修复滑块和反馈复制
 - name: review-plan
   note: 手动从执行者和设计者视角审查方案
 - name: safe-refactor
-  note: 手动启动的保持行为重构：影响面、旧版基线与独立验收
+  note: 手动整轮整理代码库或保持行为重构：影响面、旧版基线与独立验收
 - name: setup-matt-pocock-skills
   source: mattpocock-skills
   note: 项目阶段与兼容性引导、工单系统、分诊标签和领域文档初始化
@@ -148,8 +138,6 @@ skills:
   note: Story 完成后的方向独立检查
 - name: submit-pr-mr
   note: 提交 MR/PR 的统一流程
-- name: submitting-github-issues-with-images
-  note: 把本機截圖等附件上傳 GitHub Release Asset 並嵌入 issue／PR，形成可驗證證據鏈
 - name: tdd
   source: mattpocock-skills
   note: 测试驱动开发 red-green-refactor
@@ -164,6 +152,8 @@ skills:
   note: 按角色状态机分诊 issue 与外部 PR
 - name: ui-design
   note: 手动建立 UI 规范、提炼共用组件并接入 lint 与浏览器回归，支持页面设计与多端体验审计
+- name: ui-diff
+  note: 网站与界面截图取证、修复前后对比和文字差异报告
 - name: use-worktree
   note: 在隔离 worktree 中完成任务
 - name: wait-what

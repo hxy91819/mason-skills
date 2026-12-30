@@ -7,7 +7,7 @@ One row per request the user made; the steward updates results and material in p
 | Date | Requirement | Status | Result | Material |
 | --- | --- | --- | --- | --- |
 | 10-26 | Speed up CI | Done | CI 21→8 min (-62%), docs-only check 52 s | PR #117 |
-| 10-26 | Before/after comparison HTML | Superseded | Hand-written HTML replaced by the red-frame review-html-report row | see the red-frame row |
+| 10-26 | Before/after comparison HTML | Superseded | Hand-written HTML replaced by the red-frame ui-diff row | see the red-frame row |
 | 10-26 | Keep one trunk | Adopted | Parallel changes use worktrees and converge; written into the working conventions | [conventions](../agents/development-workflow.md) |
 | 10-26 | Adopt the five suggestions | Partially adopted | Adopted 1, 3, 5; 2 and 4 excluded by user ruling | — |
 | 10-26 | Suggestions 2 and 4 | Excluded | The user adopted only 1, 3 and 5 | — |

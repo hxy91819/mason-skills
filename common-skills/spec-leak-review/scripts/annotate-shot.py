@@ -17,7 +17,7 @@
 
 用法：annotate-shot.py --boxes boxes.json --out <目录> [--pad 120] [--max-width 900]
 输出 <out>/<id>.png 及 annotations.json（id 到标注图绝对路径的映射）。
-HTML 报告由 review-html-report 消费这些路径并内嵌；本脚本只生成真实标注证据。
+HTML 报告由 ui-diff 消费这些路径并内嵌；本脚本只生成真实标注证据。
 成功退出 0，缺图或无效输入退出 1，参数错误退出 2。
 """
 

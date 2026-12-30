@@ -1,6 +1,6 @@
 ---
 name: bb-model-routing
-description: Use when the user explicitly invokes $bb-model-routing to dispatch through BB, or when an already-running workflow (bb-steward, large-task-orchestrator, autoreview, ppt-visual-review, ask-oracle, etc.) declares this dependency in its body; creates BB task threads according to configuration. Also use when the user asks to consult an advisor, blind or named (e.g. "咨询顾问", "咨询 Fable", "ask Carbon for a plan"), to dispatch the question to an advisor for a proposal. When dispatch configuration is missing, first detect BB providers and models, guide the user to confirm, and generate the configuration. Does not trigger for routine tasks, workflows that do not declare the dependency, default subagent calls, or merely viewing existing threads.
+description: Use when the user explicitly invokes $bb-model-routing to dispatch through BB, or when an already-running workflow (bb-steward, large-task-orchestrator, ppt-visual-review, ask-oracle, etc.) declares this dependency in its body; creates BB task threads according to configuration. Also use when the user asks to consult an advisor, blind or named (e.g. "咨询顾问", "咨询 Fable", "ask Carbon for a plan"), to dispatch the question to an advisor for a proposal. When dispatch configuration is missing, first detect BB providers and models, guide the user to confirm, and generate the configuration. Does not trigger for routine tasks, workflows that do not declare the dependency, default subagent calls, or merely viewing existing threads.
 ---
 
 # BB task dispatch

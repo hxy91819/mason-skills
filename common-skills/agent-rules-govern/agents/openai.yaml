@@ -1,6 +1,6 @@
 interface:
   display_name: "Agent 规则治理"
-  short_description: "把可验证的规则迁入代码，按任务评估上下文价值，保留业务决策和例外"
+  short_description: "把可验证的规则迁入代码，按任务评估上下文价值，或单独审计旧模型遗留指令"
   default_prompt: "用 $agent-rules-govern 盘点仓库规则，验证能否用代码替代，给出规则去向和实验证据。"
 
 policy:

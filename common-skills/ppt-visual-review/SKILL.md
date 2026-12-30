@@ -86,7 +86,7 @@ bb-dispatch --difficulty simple --title 'PPT 布局审查 rN' --task '<交接材
 
 ### 5. 输出整体报告
 
-由宿主按名称加载 `$review-html-report`，按其数据契约用 `findings.json` 生成 HTML，并在浏览器里验证展示（折叠、红框、滑块极值/中点/并排/resize）。本技能的固定设置：
+由宿主按名称加载 `$ui-diff`，按其数据契约用 `findings.json` 生成 HTML，并在浏览器里验证展示（折叠、红框、滑块极值/中点/并排/resize）。本技能的固定设置：
 
 - `title: PPT 版式视觉验收`，`evidenceMode: visual`，修复模式 `mode: fix`。
 - `pages[].before` 为 r1 截图，`pages[].after` 为最终轮截图，`review.after` 写该页的复验结论。
@@ -99,4 +99,4 @@ bb-dispatch --difficulty simple --title 'PPT 布局审查 rN' --task '<交接材
 
 ## 运行记录与回看
 
-每轮在 `findings.json` 的 `context` 中记录审查线程 ID、`bb-dispatch` 返回的实际选择、轮次、输入哈希和产物路径。用 `bb thread log <id>`、`bb thread output <id>` 回看审查线程的真实工具调用。结构化自检用 `$review-html-report` 的 `build-report.py --data <findings.json> --check`，它只校验记录一致性，不能证明看过图。当前缺口：无跨 deck 的接受率统计或 rollup，采纳/拒绝理由只存在于本轮 `findings.json`。
+每轮在 `findings.json` 的 `context` 中记录审查线程 ID、`bb-dispatch` 返回的实际选择、轮次、输入哈希和产物路径。用 `bb thread log <id>`、`bb thread output <id>` 回看审查线程的真实工具调用。结构化自检用 `$ui-diff` 的 `build-report.py --data <findings.json> --check`，它只校验记录一致性，不能证明看过图。当前缺口：无跨 deck 的接受率统计或 rollup，采纳/拒绝理由只存在于本轮 `findings.json`。

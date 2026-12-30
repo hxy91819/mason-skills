@@ -1,6 +1,6 @@
 ---
 name: agent-rules-govern
-description: 用 $agent-rules-govern 盘点仓库中的 Agent 规则，把可判定的约束迁入代码和验证，并用消融实验评估剩余上下文。
+description: 用 $agent-rules-govern 盘点仓库中的 Agent 规则，把可判定的约束迁入代码和验证，并用消融实验评估剩余上下文。也可单独审计旧模型遗留的提示词。
 disable-model-invocation: true
 triggers: [user]
 ---
@@ -10,6 +10,10 @@ triggers: [user]
 **把能验证的规则交给代码，把业务取舍和例外写清楚。**
 
 按用户请求做审计、方案或实际修改。尽量把规则变成能执行的检查，删掉多余说明。逐段问自己，缺了这段说明，下一次会做错什么决定？
+
+## 过时指令审计
+
+用户指定 `$agent-rules-govern prompt-audit [范围]` 或只要求排查旧模型遗留指令时，按[提示词审计](references/prompt-audit.md)检查指定文件或目录，省略范围时检查当前工作目录。默认交付带行号的报告和建议 diff，到此结束。
 
 ## 盘点
 
