@@ -1,0 +1,6 @@
+interface:
+  display_name: "BB 主干 CI 自动修复"
+  short_description: "为已有 CI 建立合入后巡检、分档派修、独立审查和恢复验证"
+  default_prompt: "使用 $bb-post-merge-ci 为当前项目建设主干 CI 自动巡检和修复，沿用现有流水线与合入规则。"
+policy:
+  allow_implicit_invocation: false

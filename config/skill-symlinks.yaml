@@ -39,6 +39,8 @@ skills:
   note: 仅手动触发的独立专家咨询：经 BB Oracle 路由返回技术判断
 - name: bb-model-routing
   note: 用户显式调用或已运行流程声明依赖时经 BB 派发；普通任务保留默认 subagent 行为
+- name: bb-post-merge-ci
+  note: 手动建设已有 CI 的合入后巡检、自动修复和恢复验证
 - name: bb-steward
   note: 管家模式：跨会话推进目标，维护工作簿，经 bb-model-routing 派发
 - name: browser-zip-handoff
