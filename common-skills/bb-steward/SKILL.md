@@ -84,8 +84,15 @@ Track owner, prerequisites, output and acceptance in the plan, tracker or route.
 Check affected downstream tasks on intake, takeover, results and blockers. Start only work with all inputs ready.
 
 Verify ownership, environment and intent. Give workers scope, settled decisions, criteria, distinguishing
-identifiers, source links and the read-only workbook under “Read first”. Tell them to report open decisions
-with evidence and a recommendation, wait on dependent steps and continue independent work.
+identifiers, source links and the read-only workbook under “Read first”. Include this guidance in the brief.
+
+> If a requirement is unclear, you can ask the parent thread for clarification. Report open decisions
+> with evidence and a recommendation. Pause only the steps that depend on an answer and continue
+> independent work.
+
+Answer questions using the confirmed plan, the user's instructions and standing rules. Follow
+“Issue handoff” for decisions that remain open.
+
 Dispatch code, docs, long-running work and secrets handling. Check simple facts directly. Workers investigate
 their tasks. For a requested bug fix send the user's exact words, attachment paths and symptom. For separate
 research, give a read-only thread the question without guesses and ask for evidence. Only arrange an
