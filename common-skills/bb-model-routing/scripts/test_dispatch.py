@@ -2295,5 +2295,163 @@ agents:
             with self.assertRaises(m.DispatchError):
                 m.dispatch(self.args('--dry-run'), self.fake, now=1100)
 
+    # Inline one-shot routing overrides.
+    def test_once_agent_routes_single_dispatch_without_writing_overlay_or_advancing_swrr(self):
+        self.weighted_load_balance_config()
+        before = self.config.read_bytes()
+        with self.overlay_env():
+            result = m.dispatch(
+                self.args('--once-agent', 'specialist', '--note', 'user: run this once on specialist'),
+                self.fake, now=1100,
+            )
+            followup = m.dispatch(self.args('--dry-run'), self.fake, now=1101)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertFalse(m.overlay_dir().exists() and any(m.overlay_dir().iterdir()))
+        selection = result['selection']
+        self.assertEqual((selection['agent'], selection['provider'], selection['model'], selection['reasoning']),
+                         ('specialist', 'specialist', 'deep-model', 'low'))
+        self.assertEqual(selection['routing_mode'], 'once')
+        self.assertEqual(selection['candidates'], ['specialist'])
+        self.assertEqual(selection['overlay'], {
+            'mode': 'once',
+            'note': 'user: run this once on specialist',
+            'overrides': ['agent:specialist'],
+        })
+        self.assertTrue(any('one-shot routing override active' in w for w in selection['warnings']))
+        ledger = json.loads(self.ledger.read_text())
+        self.assertEqual(ledger['entries'][0]['overlay'], 'once')
+        self.assertNotIn('swrr', ledger)
+        events = [json.loads(line) for line in self.ledger.with_suffix('.events.jsonl').read_text().splitlines()]
+        self.assertEqual(events[0]['overlay'], 'once')
+        # Subsequent ordinary dispatch is unaffected and keeps weighted load balance.
+        self.assertNotIn('overlay', followup['selection'])
+        self.assertEqual(followup['selection']['routing_mode'], 'weighted-load-balance')
+
+    def test_once_provider_model_validates_catalog_and_allows_parallel_comparison_without_thread(self):
+        with self.overlay_env(None):
+            a = m.dispatch(
+                self.args('--once-provider', 'specialist', '--once-model', 'deep-model',
+                          '--reasoning', 'max', '--note', 'user: compare specialist', '--dry-run'),
+                self.fake, now=1100,
+            )
+            b = m.dispatch(
+                self.args('--once-provider', 'primary', '--once-model', 'medium-model',
+                          '--note', 'user: compare primary', '--dry-run'),
+                self.fake, now=1100,
+            )
+        self.assertFalse(m.overlay_dir().exists() and any(m.overlay_dir().iterdir()))
+        self.assertEqual((a['selection']['agent'], a['selection']['provider'], a['selection']['model'], a['selection']['reasoning']),
+                         ('once', 'specialist', 'deep-model', 'max'))
+        self.assertEqual(a['selection']['overlay'], {
+            'mode': 'once',
+            'note': 'user: compare specialist',
+            'overrides': ['provider:specialist', 'model:deep-model'],
+        })
+        self.assertEqual((b['selection']['provider'], b['selection']['model'], b['selection']['reasoning']),
+                         ('primary', 'medium-model', None))
+        with self.assertRaisesRegex(m.DispatchError, 'model'):
+            m.dispatch(
+                self.args('--once-provider', 'primary', '--once-model', 'nonexistent-model',
+                          '--note', 'user: bad model', '--dry-run'),
+                self.fake, now=1100,
+            )
+        with self.assertRaisesRegex(m.DispatchError, 'does not support reasoning'):
+            m.dispatch(
+                self.args('--once-provider', 'primary', '--once-model', 'fast-model',
+                          '--reasoning', 'ultra', '--note', 'user: bad reasoning', '--dry-run'),
+                self.fake, now=1100,
+            )
+
+    def test_once_override_beats_active_timed_overlay_without_modifying_it(self):
+        self.weighted_load_balance_config()
+        with self.overlay_env():
+            self.set_overlay('defaults: {simple: specialist}\n')
+            timed_path = m.overlay_path('parent')
+            timed_before = timed_path.read_bytes()
+            once_res = m.dispatch(
+                self.args('--once-agent', 'primary', '--note', 'user: run this one on primary', '--dry-run'),
+                self.fake, now=1100,
+            )
+            after_res = m.dispatch(self.args('--dry-run'), self.fake, now=1101)
+        self.assertEqual(timed_path.read_bytes(), timed_before)
+        self.assertEqual(once_res['selection']['agent'], 'primary')
+        self.assertEqual(once_res['selection']['overlay']['mode'], 'once')
+        self.assertFalse(any('changes defaults.simple mode' in w for w in once_res['selection']['warnings']))
+        self.assertEqual(after_res['selection']['agent'], 'specialist')
+
+    def test_once_override_disables_automatic_failover(self):
+        config = m.yaml.safe_load(self.config.read_text())
+        config['failover'] = True
+        self.config.write_text(m.yaml.safe_dump(config))
+        m.dispatch(
+            self.args('--once-agent', 'specialist', '--note', 'user: force specialist'),
+            self.fake, now=1100,
+        )
+        entry = json.loads(self.ledger.read_text())['entries'][0]
+        self.assertNotIn('failover_enabled', entry)
+        self.assertEqual(entry['overlay'], 'once')
+
+    def test_once_override_works_with_advise_without_defaults_advisor_and_with_redispatch(self):
+        advised = m.dispatch(
+            self.advise('--once-provider', 'specialist', '--once-model', 'deep-model',
+                        '--note', 'user: ask specialist once', '--dry-run'),
+            self.fake, now=1100,
+        )
+        self.assertEqual((advised['selection']['purpose'], advised['selection']['provider'], advised['selection']['model']),
+                         ('advise', 'specialist', 'deep-model'))
+        # Redispatch an earlier failed thread with a one-shot agent override.
+        first = m.dispatch(self.args(), self.fake, now=1000)
+        tid = first['thread_id']
+        self.threads = [{'id': tid, 'status': 'error', 'environmentId': 'env', 'parentNotifications': 'auto'}]
+        self.requests[tid] = [{'type': 'client/turn/requested', 'data': {
+            'source': 'spawn', 'input': [{'type': 'text', 'text': 'literal $(touch nope) "text"'}],
+        }}]
+        m.record_outcome_command(m.parser().parse_args([
+            '--ledger', str(self.ledger), '--record-outcome', tid, '--outcome', 'failed',
+        ]))
+        retried = m.dispatch(
+            m.parser().parse_args([
+                '--config', str(self.config), '--ledger', str(self.ledger),
+                '--redispatch', tid, '--once-agent', 'specialist', '--note', 'user: retry on specialist', '--dry-run',
+            ]),
+            self.fake, now=1200,
+        )
+        self.assertEqual((retried['selection']['agent'], retried['selection']['routing_mode']), ('specialist', 'once'))
+
+    def test_once_override_rejects_invalid_flag_combinations_and_missing_note(self):
+        bad_cases = [
+            ('missing note with once-agent', ['--once-agent', 'specialist']),
+            ('blank note', ['--once-agent', 'specialist', '--note', '   ']),
+            ('missing note with provider/model', ['--once-provider', 'specialist', '--once-model', 'deep-model']),
+            ('agent + provider', ['--once-agent', 'specialist', '--once-provider', 'primary', '--note', 'x']),
+            ('agent + model', ['--once-agent', 'specialist', '--once-model', 'fast-model', '--note', 'x']),
+            ('provider without model', ['--once-provider', 'specialist', '--note', 'x']),
+            ('model without provider', ['--once-model', 'deep-model', '--note', 'x']),
+            ('with fallback-from', ['--once-agent', 'specialist', '--fallback-from', 'primary', '--note', 'x']),
+            ('undefined alias', ['--once-agent', 'ghost', '--note', 'x']),
+        ]
+        for name, flags in bad_cases:
+            with self.subTest(name), self.assertRaises(m.DispatchError):
+                m.dispatch(self.args(*flags, '--dry-run'), self.fake, now=1100)
+        # Missing route on selected alias still errors without guessing.
+        complex_args = self.args('--once-agent', 'primary', '--note', 'user: try primary on complex', '--dry-run')
+        complex_args.difficulty = 'complex'
+        with self.assertRaisesRegex(m.DispatchError, "lacks 'complex' or 'default'"):
+            m.dispatch(complex_args, self.fake, now=1100)
+        # Conflict with --advisor.
+        self.advisor_config()
+        with self.assertRaisesRegex(m.DispatchError, '--advisor'):
+            m.dispatch(self.advise('--advisor', 'sage', '--once-agent', 'primary', '--note', 'x', '--dry-run'),
+                       self.fake, now=1100)
+        # Non-dispatch modes reject --once-*.
+        for argv in [
+            ['bb-dispatch', '--overlay-show', '--once-agent', 'primary', '--note', 'x'],
+            ['bb-dispatch', '--history-summary', '--once-provider', 'primary', '--once-model', 'fast-model', '--note', 'x'],
+        ]:
+            with self.subTest(argv=argv), mock.patch('sys.argv', argv), \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+                self.assertEqual(m.main(), 2)
+                self.assertIn('--once-*', err.getvalue())
+
 if __name__ == '__main__':
     unittest.main()

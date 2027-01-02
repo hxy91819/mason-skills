@@ -1955,8 +1955,37 @@ def review_round(args, ledger):
     return number
 
 
+def resolve_once_override(args):
+    """Parse and validate inline one-shot routing flags, returning a descriptor or None."""
+    raw_agent = getattr(args, "once_agent", None)
+    raw_provider = getattr(args, "once_provider", None)
+    raw_model = getattr(args, "once_model", None)
+    if raw_agent is None and raw_provider is None and raw_model is None:
+        return None
+    if raw_agent is not None and (raw_provider is not None or raw_model is not None):
+        raise DispatchError("--once-agent cannot be combined with --once-provider or --once-model.")
+    if (raw_provider is None) != (raw_model is None):
+        raise DispatchError("--once-provider and --once-model must be passed together.")
+    if getattr(args, "advisor", None) is not None:
+        raise DispatchError("one-shot routing override (--once-*) cannot be combined with --advisor.")
+    if getattr(args, "fallback_from", None) is not None:
+        raise DispatchError("one-shot routing override (--once-*) cannot be combined with --fallback-from.")
+    note = getattr(args, "note", None)
+    if note is None or not isinstance(note, str) or not note.strip():
+        raise DispatchError("one-shot routing override requires --note '<user request>' to record why the main config is bypassed.")
+    note = note.strip()
+    if raw_agent is not None:
+        agent = string(raw_agent, "--once-agent")
+        return {"mode": "once", "agent": agent, "note": note, "overrides": [f"agent:{agent}"]}
+    provider = string(raw_provider, "--once-provider")
+    model = string(raw_model, "--once-model")
+    return {"mode": "once", "provider": provider, "model": model, "note": note,
+            "overrides": [f"provider:{provider}", f"model:{model}"]}
+
+
 def dispatch(args, call=bb, now=None):
     normalize_purpose(args)
+    once = resolve_once_override(args)
     try:
         config = mapping(yaml.safe_load(Path(args.config).expanduser().read_text()), "config")
     except (OSError, yaml.YAMLError) as exc:
@@ -1966,7 +1995,7 @@ def dispatch(args, call=bb, now=None):
     overlay = load_overlay(int(time.time() if now is None else now))
     overlay_warnings = (
         overlay_mode_warnings(mapping(config.get("defaults", {}), "defaults"), overlay["defaults"])
-        if overlay and not overlay["expired"] else []
+        if overlay and not overlay["expired"] and not once else []
     )
     try:
         escalate_from, original_candidate = resolve_escalation(args, call)
@@ -1989,7 +2018,7 @@ def dispatch(args, call=bb, now=None):
             with lock if review and not args.dry_run else contextlib.nullcontext():
                 if review:
                     args.review_round = review_round(args, load_ledger(path, strict=True))
-                result = dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay)
+                result = dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay, once=once)
     except DispatchError:
         emit_warnings(overlay_warnings)
         raise
@@ -1998,7 +2027,7 @@ def dispatch(args, call=bb, now=None):
     return result
 
 
-def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay):
+def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_candidate, overlay, once=None):
     now = int(time.time() if now is None else now)
     # Recover the task text before routing so a copied or redispatched prompt keeps the same ordering and title.
     args.task = string(strip_report_protocol(args.task.removeprefix(LEGACY_GOAL_PROMPT_PREFIX)), "task")
@@ -2045,6 +2074,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     agents = {**mapping(config.get("agents", {}), "agents"), **mapping(override.get("agents", {}), "environment agents")}
     # A user-requested temporary overlay wins over both the main config and environment blocks for the keys it sets.
     overlay_active = bool(overlay) and not overlay["expired"]
+    once_active = once is not None
     if overlay_active:
         defaults = {**defaults, **overlay["defaults"]}
         agents = {**agents, **overlay["agents"]}
@@ -2056,20 +2086,30 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
 
     route = args.difficulty
     fast = configured_bool(override, config, "fast", False, "fast")
-    chain, routing_mode, candidate_weights, full_chain = candidate_chain(args, defaults, route)
     advisor = getattr(args, "advisor", None)
     if advisor is not None and route != ADVISOR_ROUTE:
         raise DispatchError("--advisor only applies to advisor dispatches (--purpose advise).")
-    if advisor is not None:
-        # A named advisor is the user's choice: no other advisor is substituted when it is unavailable.
-        if advisor not in full_chain:
-            raise DispatchError(f"--advisor {advisor!r} is not among defaults.{ADVISOR_ROUTE} candidates {full_chain}.")
-        chain, candidate_weights, routing_mode = [advisor], {advisor: candidate_weights.get(advisor, 1)}, "named"
-    elif original_candidate in chain and len(full_chain) > 1:
-        chain.remove(original_candidate)
-        del candidate_weights[original_candidate]
-        if not chain:
-            raise DispatchError(f"--fallback-from {original_candidate!r} leaves no candidate after excluding the original dispatch candidate.")
+    if once_active:
+        if "agent" in once:
+            alias_name = once["agent"]
+            if alias_name not in agents:
+                raise DispatchError(f"--once-agent {alias_name!r} is not defined in agents.")
+            chain, candidate_weights, full_chain, routing_mode = [alias_name], {alias_name: 1}, [alias_name], "once"
+        else:
+            agents = {**agents, "once": {"provider": once["provider"], "routes": {"default": {"model": once["model"]}}}}
+            chain, candidate_weights, full_chain, routing_mode = ["once"], {"once": 1}, ["once"], "once"
+    else:
+        chain, routing_mode, candidate_weights, full_chain = candidate_chain(args, defaults, route)
+        if advisor is not None:
+            # A named advisor is the user's choice: no other advisor is substituted when it is unavailable.
+            if advisor not in full_chain:
+                raise DispatchError(f"--advisor {advisor!r} is not among defaults.{ADVISOR_ROUTE} candidates {full_chain}.")
+            chain, candidate_weights, routing_mode = [advisor], {advisor: candidate_weights.get(advisor, 1)}, "named"
+        elif original_candidate in chain and len(full_chain) > 1:
+            chain.remove(original_candidate)
+            del candidate_weights[original_candidate]
+            if not chain:
+                raise DispatchError(f"--fallback-from {original_candidate!r} leaves no candidate after excluding the original dispatch candidate.")
 
     def route_target(alias):
         """(provider, model) the alias resolves to on this route; None on bad config, left for the validation loop to report."""
@@ -2082,7 +2122,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
     handoff = getattr(args, "handoff", None)
     enabled = config.get("failover") is True
     if handoff:
-        if not enabled or overlay_active or route != handoff["difficulty"] or environment != handoff["environment"]:
+        if not enabled or overlay_active or once_active or route != handoff["difficulty"] or environment != handoff["environment"]:
             raise DispatchError("Recovery disabled or route changed.")
         tried = [*handoff.get("tried", []), handoff["agent"]]
         chain = [name for name in chain if name not in tried]
@@ -2242,7 +2282,12 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
                 parent_notifications=notifications if parent.get("id") else None)
     if floor_warnings:
         plan["warnings"] = floor_warnings
-    if overlay:
+    if once_active:
+        plan["overlay"] = {"mode": "once", "note": once["note"], "overrides": once["overrides"]}
+        plan.setdefault("warnings", []).append(
+            f"one-shot routing override active ({', '.join(once['overrides'])}; note: {once['note']}); "
+            f"main config unchanged.")
+    elif overlay:
         plan["overlay"] = {k: overlay[k] for k in ("path", "note", "expires_at", "overrides", "expired")}
         if overlay_active:
             plan.setdefault("warnings", []).append(
@@ -2269,7 +2314,7 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
         return {"dry_run": True, "selection": plan, "argv": ["bb", *command, "--json"]}
 
     managed = (enabled and parent.get("id") and notifications == "auto" and args.purpose == "work"
-               and not overlay_active and not args.fallback_from and not path_mode)
+               and not overlay_active and not once_active and not args.fallback_from and not path_mode)
     ticket = uuid.uuid4().hex if managed else None
 
     def persist(extra_cooldowns=(), entry=None):
@@ -2388,7 +2433,9 @@ def dispatch_unlocked(args, call, now, config, slots, escalate_from, original_ca
             entry["unknown"] = unknown[:UNKNOWN_MAX_CHARS]
         if escalate_from:
             entry["escalated_from"] = escalate_from
-        if overlay_active:
+        if once_active:
+            entry["overlay"] = "once"
+        elif overlay_active:
             entry["overlay"] = True
         if advisor is not None:
             entry["advisor"] = advisor
@@ -2422,6 +2469,9 @@ def parser():
     p.add_argument("--escalate-from", metavar="THREAD_ID", help="ID of an earlier thread where the same task failed or needed rework; recorded in the ledger")
     p.add_argument("--unknown", metavar="REASON", help="optional one-sentence grading reason; truncated and recorded in the ledger")
     p.add_argument("--fallback-from", metavar="ALIAS", help="continue from this alias in the defaults.<route> chain; candidates before it are cooled for 15 minutes per provider and model")
+    p.add_argument("--once-agent", metavar="ALIAS", help="only when the user asks to run this single dispatch on a specific configured agent: use agents.<alias> for this dispatch only without writing an overlay file; requires --note")
+    p.add_argument("--once-provider", metavar="PROVIDER", help="with --once-model and --note: run this single dispatch on the given provider and model without writing an overlay file; still validated against the catalog")
+    p.add_argument("--once-model", metavar="MODEL", help="with --once-provider and --note: model ID for a one-shot routing override")
     p.add_argument("--reasoning", help="override the reasoning level; still validated against the model catalog")
     p.add_argument("--project", help="project ID; defaults to the environment's project in ID mode and the current project in path mode")
     p.add_argument("--environment", help="existing environment ID or local workspace directory; defaults to the current BB environment")
@@ -2451,7 +2501,7 @@ def parser():
     modes.add_argument("--overlay-clear", metavar="THREAD_ID", nargs="?", const="-", help="remove the overlay of the given thread, default the current BB thread")
     p.add_argument("--overlay-thread", metavar="THREAD_ID", help="thread whose dispatches --overlay-set applies to; defaults to the current BB thread")
     p.add_argument("--hours", type=float, default=OVERLAY_DEFAULT_HOURS, help=f"lifetime of --overlay-set in hours (default {OVERLAY_DEFAULT_HOURS})")
-    p.add_argument("--note", help="with --overlay-set: the user's request in a short phrase, kept in the overlay for later review")
+    p.add_argument("--note", help="with --overlay-set or --once-*: the user's request in a short phrase (required for --once-*), kept for review")
     p.add_argument("--outcome", choices=list(OUTCOME_KEYS), help="outcome for --record-outcome; completed is recorded automatically from thread status, failed by --on-failure after retries are exhausted, and can also be set manually for abandoned tasks; every failed* value counts as a consecutive failure")
     return p
 
@@ -2459,6 +2509,15 @@ def parser():
 def main():
     args = parser().parse_args()
     try:
+        has_once = any(getattr(args, attr, None) is not None for attr in ("once_agent", "once_provider", "once_model"))
+        non_dispatch = (
+            args.concurrency_status or args.release_reservation is not None
+            or args.overlay_set is not None or args.overlay_show or args.overlay_clear is not None
+            or args.history_summary or args.failover or args.on_failure is not None
+            or args.followups or args.record_outcome is not None
+        )
+        if has_once and non_dispatch:
+            raise DispatchError("--once-* flags can only be used when dispatching or redispatching.")
         if args.concurrency_status or args.release_reservation:
             print(json.dumps(concurrency_command(args), ensure_ascii=False, indent=2))
             return 0

@@ -397,3 +397,12 @@ agents:
         self.assertEqual(outcomes[:2], ['spawned', 'spawned'], outcomes)
         self.assertEqual(outcomes[2:].count('spawned'), 1, outcomes)
         self.assertTrue(any('at concurrency capacity' in result for result in outcomes[2:]), outcomes)
+
+    def test_once_provider_model_still_enforces_provider_concurrency_limit(self):
+        self.threads = [self.running('primary')]
+        with self.assertRaisesRegex(m.DispatchError, 'at concurrency capacity'):
+            m.dispatch(
+                self.args('--once-provider', 'primary', '--once-model', 'fast-model',
+                          '--note', 'user: force primary once', '--dry-run'),
+                self.fake,
+            )
